@@ -291,6 +291,7 @@
     thickBest: 0,
     dicePos: 1,
     threadBest: 0,
+    stackBest: 0,
     kolase: [],
     quizTitle: "",
     stats: { open: 0, gacha: 0, wheel: 0, gem: 0 },
@@ -3304,6 +3305,174 @@
   }
 
 
+  const COOKIE_FORTUNES = [
+    "Hari ini novel yang pelan-pelan justru paling nempel.",
+    "Kalau kalimat pertamanya bikin penasaran, itu sudah cukup jadi tanda.",
+    "Simpan dulu yang belum sempat. Nanti dia menunggu di rak.",
+    "Coba rak yang jarang kamu buka. Hidden gem sering diam di situ.",
+    "Satu bab manis hari ini sudah cukup kalau badan lagi capek.",
+    "Jangan dipaksa angst kalau mood-mu lagi minta yang hangat.",
+    "Novel pendek bisa jadi pintu ke cerita yang lebih panjang.",
+    "Kalau ragu, buka sinopsisnya dulu. Judulnya menyusul.",
+  ];
+  let COOKIE = null;
+  function bootCookie() {
+    COOKIE = { taps: 0, open: false, shake: false, msg: pick(COOKIE_FORTUNES), book: pick(BOOKS) };
+  }
+  function renderCookie(root, back) {
+    if (!COOKIE) bootCookie();
+    const stage = COOKIE.open ? 3 : COOKIE.taps;
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Kue Keberuntungan", "Ketuk kue 3 kali sampai terbuka")}
+      <button class="cookie-stage ${COOKIE.shake ? "shake" : ""} stage-${stage}" id="cookieTap" type="button" aria-label="Ketuk kue keberuntungan">
+        <span class="cookie-half left"></span>
+        <span class="cookie-half right"></span>
+        <span class="cookie-crack"></span>
+      </button>
+      <p class="muted cookie-hint">${COOKIE.open ? "Kue terbuka!" : "Ketukan " + COOKIE.taps + " / 3"}</p>
+      ${
+        COOKIE.open
+          ? `<div class="fortune-slip"><b>Kertas ramalan</b><p>${esc(COOKIE.msg)}</p></div>${prizeCard(COOKIE.book, "Novel dari kue keberuntungan")}<button class="btn gold wide" id="cookieAgain" type="button">Buka Kue Lain</button>`
+          : `<button class="btn gold wide" id="cookieTapBtn" type="button">Ketuk Kue</button>`
+      }
+    </div>`;
+    bindArcadeBack();
+    const tap = () => {
+      if (COOKIE.open) return;
+      COOKIE.taps += 1;
+      COOKIE.shake = true;
+      if (COOKIE.taps >= 3) {
+        COOKIE.open = true;
+        addXp(8, "Kue keberuntungan");
+      }
+      renderArcade();
+      const t = setTimeout(() => {
+        if (!COOKIE) return;
+        COOKIE.shake = false;
+        const stageEl = $("cookieTap");
+        if (stageEl) stageEl.classList.remove("shake");
+      }, 280);
+      onVisualStop(() => clearTimeout(t));
+    };
+    $("cookieTap").onclick = tap;
+    if ($("cookieTapBtn")) $("cookieTapBtn").onclick = tap;
+    if ($("cookieAgain")) {
+      $("cookieAgain").onclick = () => {
+        bootCookie();
+        renderArcade();
+      };
+    }
+  }
+
+  let STACK = null;
+  let STACK_RAF = 0;
+  function bootStack() {
+    STACK = {
+      running: false,
+      done: false,
+      floors: [{ left: 14, width: 72, color: "teal", book: null }],
+      cur: { left: 0, width: 72, dir: 1, color: "coral" },
+      haul: [],
+    };
+  }
+  function stackColor(n) {
+    return ["teal", "coral", "gold"][n % 3];
+  }
+  function renderStack(root, back) {
+    if (!STACK) bootStack();
+    const best = S.stackBest || 0;
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Susun Menara Buku", "Ketuk Tumpuk saat buku sejajar")}
+      <p class="muted" id="stackHud">Tinggi ${Math.max(0, STACK.floors.length - 1)} · Rekor ${best}</p>
+      <div class="stack-field" id="stackField">
+        ${STACK.floors
+          .map(
+            (f, i) => `<i class="stack-block ${f.color}" style="left:${f.left}%;width:${f.width}%;bottom:${8 + i * 18}px"></i>`
+          )
+          .join("")}
+        ${STACK.running ? `<i class="stack-block moving ${STACK.cur.color}" id="stackMoving" style="left:${STACK.cur.left}%;width:${STACK.cur.width}%;bottom:${8 + STACK.floors.length * 18}px"></i>` : ""}
+      </div>
+      <button class="btn coral wide" id="stackDrop" type="button">${STACK.done ? "Main Lagi" : STACK.running ? "Tumpuk!" : "Mulai Menara"}</button>
+      <div id="stackHaul">${
+        STACK.done
+          ? STACK.haul.map((b) => prizeCard(b, "Lantai menara")).join("") || `<p class="muted">Belum ada lantai yang menempel.</p>`
+          : `<p class="muted">Setiap tumpukan yang pas menambah 1 novel 52shuku.</p>`
+      }</div>
+    </div>`;
+    bindArcadeBack();
+    $("stackDrop").onclick = () => {
+      if (STACK.done || !STACK.running) {
+        bootStack();
+        STACK.running = true;
+        renderArcade();
+        return;
+      }
+      dropStack();
+    };
+    if (STACK.running) startStackLoop();
+  }
+  function dropStack() {
+    if (!STACK || !STACK.running) return;
+    const top = STACK.floors[STACK.floors.length - 1];
+    const left = Math.max(STACK.cur.left, top.left);
+    const right = Math.min(STACK.cur.left + STACK.cur.width, top.left + top.width);
+    const overlap = right - left;
+    if (overlap < 8) {
+      STACK.running = false;
+      STACK.done = true;
+      const height = Math.max(0, STACK.floors.length - 1);
+      if (height > (S.stackBest || 0)) S.stackBest = height;
+      addXp(Math.min(20, 6 + height * 2), "Menara buku");
+      save();
+      renderArcade();
+      return;
+    }
+    const bookPick = pick(BOOKS);
+    STACK.floors.push({ left, width: overlap, color: STACK.cur.color, book: bookPick });
+    STACK.haul.push(bookPick);
+    if (STACK.floors.length >= 12) {
+      STACK.running = false;
+      STACK.done = true;
+      const height = STACK.floors.length - 1;
+      if (height > (S.stackBest || 0)) S.stackBest = height;
+      addXp(Math.min(20, 6 + height * 2), "Menara buku");
+      save();
+      renderArcade();
+      return;
+    }
+    STACK.cur = { left: 0, width: overlap, dir: 1, color: stackColor(STACK.floors.length) };
+    renderArcade();
+  }
+  function startStackLoop() {
+    if (!STACK || !STACK.running || STACK_RAF) return;
+    let last = performance.now();
+    const tick = (now) => {
+      if (!STACK || !STACK.running || ui.arcade !== "stack") {
+        STACK_RAF = 0;
+        return;
+      }
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const speed = 38 + STACK.floors.length * 3;
+      STACK.cur.left += STACK.cur.dir * speed * dt;
+      if (STACK.cur.left <= 0) {
+        STACK.cur.left = 0;
+        STACK.cur.dir = 1;
+      }
+      if (STACK.cur.left + STACK.cur.width >= 100) {
+        STACK.cur.left = 100 - STACK.cur.width;
+        STACK.cur.dir = -1;
+      }
+      const el = $("stackMoving");
+      if (el) el.style.left = STACK.cur.left + "%";
+      STACK_RAF = requestAnimationFrame(tick);
+    };
+    STACK_RAF = requestAnimationFrame(tick);
+    onVisualStop(() => {
+      if (STACK) STACK.running = false;
+      cancelAnimationFrame(STACK_RAF);
+      STACK_RAF = 0;
+    });
+  }
+
   function renderArcade() {
     const root = $("view-arcade");
     if (!DATA) {
@@ -3323,6 +3492,8 @@
         ["balloon", "visual", "Pecahkan Balon Trope", "Ketuk balon untuk novel kejutan", "coral"],
         ["catch", "visual", "Tangkap Buku Jatuh", "Refleks 20 detik dengan keranjang baca", "teal"],
         ["gasha", "visual", "Mesin Gashapon Putar Kenop", "Putar kenop, kapsul terbuka", "gold"],
+        ["cookie", "visual", "Kue Keberuntungan", "Ketuk 3 kali, kue terbuka, novel muncul", "gold"],
+        ["stack", "visual", "Susun Menara Buku", "Tumpuk buku yang bergeser, kejar rekor", "coral"],
         ["swipe", "temukan", "Swipe Buku", "Geser kartu ala Tinder: simpan atau lewati", "teal"],
         ["wheel", "temukan", "Roda Putar Tema", "12 tema, langsung dapat daftar novel", "gold"],
         ["alchemy", "temukan", "Racik Novel", "Campur 2–3 trope", "teal"],
@@ -3416,6 +3587,8 @@
     if (ui.arcade === "balloon") return renderBalloon(root, back);
     if (ui.arcade === "catch") return renderCatch(root, back);
     if (ui.arcade === "gasha") return renderGasha(root, back);
+    if (ui.arcade === "cookie") return renderCookie(root, back);
+    if (ui.arcade === "stack") return renderStack(root, back);
   }
 
   let VS = null;

@@ -1,6 +1,6 @@
 # Pustaka & Game Buku 52shuku
 
-Situs statis untuk GitHub Pages: katalog 10.205 novel GL 52shuku plus mode main (bingo, gacha, swipe, arcade, profil). Arcade juga punya tarot, tier list, tes pembaca, apotek mood, tebak suka, mesin waktu tahun rilis, Orbit Kemiripan Novel, dan 10 mini-game visual. Antarmuka bahasa Indonesia.
+Situs statis untuk GitHub Pages: katalog 10.205 novel GL 52shuku plus mode main (bingo, gacha, swipe, arcade, profil). Arcade juga punya tarot, tier list, tes pembaca, apotek mood, tebak suka, mesin waktu tahun rilis, Orbit Kemiripan Novel, dan mini-game visual termasuk kue keberuntungan serta susun menara buku. Antarmuka bahasa Indonesia.
 
 ## Data
 
