@@ -1500,6 +1500,7 @@
     renderArcade();
   }
 
+  let PLAY3D = null;
   let VISUAL_STOP = [];
   function stopVisual() {
     VISUAL_STOP.forEach((fn) => {
@@ -1534,6 +1535,7 @@
     AUTHOR_WHEEL.spinning = false;
     const confetti = $("confetti");
     if (confetti) confetti.classList.add("hidden");
+    if (PLAY3D) PLAY3D.closed = true;
     if (window.ThreeStage) window.ThreeStage.stop();
   }
   function onVisualStop(fn) {
@@ -1592,6 +1594,15 @@
     pinball: "Pinball Mini",
     safe: "Brankas Pasir",
     soup: "Dapur Ramuan",
+    lorong: "Lari Lorong",
+    tebas: "Tebas Buku",
+    basket: "Basket Cerita",
+    bowling: "Bowling Buku",
+    golf: "Golf Mini",
+    ketapel: "Ketapel Buku",
+    biliar: "Biliar Baca",
+    lompat: "Lompat Batu",
+    plinko3d: "Plinko Koin 3D",
     hof: "Hall of Fame",
     radarp: "Radar Penulis",
     duelp: "Duel Penulis",
@@ -1605,7 +1616,8 @@
     if ((ui.view === "bingo" || ui.view === "gacha") && ui.playFs) return true;
     return false;
   }
-  const WEBGL_GAMES = ["pinball", "pinata", "claw", "stack", "cookie", "plinko", "slot", "gasha", "race", "whack", "safe", "soup", "balloon", "catch", "scratch"];
+  const PLAY3D_IDS = ["lorong", "tebas", "basket", "bowling", "golf", "ketapel", "biliar", "lompat", "plinko3d"];
+  const WEBGL_GAMES = ["pinball", "pinata", "claw", "stack", "cookie", "plinko", "slot", "gasha", "race", "whack", "safe", "soup", "balloon", "catch", "scratch"].concat(PLAY3D_IDS);
   function mountThree() {
     const canvas = $("threeCanvas");
     const drawer = $("rewardDrawer");
@@ -1626,6 +1638,13 @@
     document.body.classList.toggle("webgl-game", visual);
     document.body.classList.toggle("webgl-ambient", !visual);
     if (window.ThreeStage) window.ThreeStage.mount(visual ? mode : "ambient");
+    if (window.ThreeStage && $("gameHudMute")) {
+      try {
+        const muted = localStorage.getItem("p52-mute") === "1";
+        $("gameHudMute").textContent = muted ? "🔇" : "🔊";
+        $("gameHudMute").classList.toggle("muted", muted);
+      } catch { /* ignore */ }
+    }
     const dock = $("gameDock");
     if (dock) {
       dock.classList.toggle("on", visual);
@@ -1655,6 +1674,8 @@
           "#catchStart",
           "#balloonNew",
           ".row2",
+          ".play-pad",
+          "#playAgain",
         ];
         const fresh = movers.some((sel) => document.querySelector("#view-arcade " + sel));
         if (fresh) dock.innerHTML = "";
@@ -1687,7 +1708,7 @@
           drawer.hidden = true;
         };
         const again = drawer.querySelector("#rewardAgain");
-        const srcAgain = $("pinataAgain") || $("cookieAgain") || $("safeAgain") || $("stackDrop") || $("clawDrop") || $("pinballShoot") || $("plinkoDrop") || $("gashaKnob") || $("slotSpin") || $("catchStart") || $("raceStart");
+        const srcAgain = $("playAgain") || $("pinataAgain") || $("cookieAgain") || $("safeAgain") || $("stackDrop") || $("clawDrop") || $("pinballShoot") || $("plinkoDrop") || $("gashaKnob") || $("slotSpin") || $("catchStart") || $("raceStart");
         if (again) {
           again.onclick = () => {
             ui.rewardDismissed = "";
@@ -1709,6 +1730,7 @@
     if (ui.arcade === "whack" && WHACK) return WHACK.haul.length + " buku";
     if (ui.arcade === "memory" && MEM) return MEM.matched.length + "/6";
     if (ui.arcade === "catch" && CATCH) return (CATCH.score || 0) + " tangkap";
+    if (PLAY3D_IDS.includes(ui.arcade) && PLAY3D) return play3dScore();
     if (ui.view === "bingo") return S.xp + " XP";
     return S.xp + " XP";
   }
@@ -4649,6 +4671,79 @@
     bindZonaNav();
   }
 
+  const PLAY3D_META = {
+    lorong: ["Lari Lorong Perpustakaan 3D", "Geser kiri/kanan, lompat rintangan, kumpulkan 10 koin", 10],
+    tebas: ["Tebas Buku Terbang 3D", "Swipe untuk menebas 10 buku. Jangan kena bom tinta.", 10],
+    basket: ["Lempar Basket Cerita 3D", "Swipe ke atas atau tekan Tembak. Masukkan 5 bola.", 5],
+    bowling: ["Bowling Pin Buku 3D", "Bidik lalu swipe atau Lempar. 2 lemparan atau Strike.", 2],
+    golf: ["Golf Mini Perpustakaan 3D", "Tarik mundur untuk tenaga, lepaskan untuk putt.", 1],
+    ketapel: ["Ketapel Tumpukan Buku 3D", "Tarik ketapel, runtuhkan menara dan 2 medali.", 2],
+    biliar: ["Biliar Meja Baca 3D", "Tarik arah stik, lepaskan untuk sodok. Masukkan 3 bola.", 3],
+    lompat: ["Lompat Batu Taman 3D", "Tahan untuk isi tenaga, lepaskan untuk lompat 6 kali.", 6],
+    plinko3d: ["Plinko Koin Novel 3D", "Geser posisi jatuh, ketuk Jatuhkan. Kejar jackpot.", 3],
+  };
+  function bootPlay3d(id) {
+    PLAY3D = { id, prize: null, won: false, lost: false, note: "", live: { score: 0 } };
+  }
+  function play3dScore() {
+    if (!PLAY3D) return "0";
+    const live = PLAY3D.live || {};
+    if (PLAY3D.id === "lorong") return (live.coins || 0) + "/10 koin";
+    if (PLAY3D.id === "tebas") return (live.sliced || 0) + "/10 tebas";
+    if (PLAY3D.id === "basket") return (live.baskets || 0) + "/5 masuk";
+    if (PLAY3D.id === "bowling") return (live.pinsDown || 0) + " pin";
+    if (PLAY3D.id === "golf") return (live.strokes || 0) + " pukul";
+    if (PLAY3D.id === "ketapel") return (live.shots || 0) + " tembak";
+    if (PLAY3D.id === "biliar") return (live.sunk || 0) + "/3 bola";
+    if (PLAY3D.id === "lompat") return (live.jumps || 0) + "/6 hop";
+    if (PLAY3D.id === "plinko3d") return (live.drops || 0) + " koin";
+    return (live.score || 0) + " skor";
+  }
+  function play3dControls() {
+    const id = ui.arcade;
+    if (id === "lorong") {
+      return `<div class="play-pad four">
+        <button class="btn ghost" data-play="left" type="button">◀ Kiri</button>
+        <button class="btn mint" data-play="jump" type="button">Lompat</button>
+        <button class="btn ghost" data-play="right" type="button">Kanan ▶</button>
+        <button class="btn gold" data-play="jump" type="button">Atas</button>
+      </div>`;
+    }
+    if (id === "basket") return `<div class="play-pad two"><button class="btn ghost" data-play="aimL" type="button">◀</button><button class="btn mint" data-play="shoot" type="button">Tembak</button></div>`;
+    if (id === "bowling") return `<div class="play-pad"><button class="btn ghost" data-play="aimL" type="button">◀ Bidik</button><button class="btn mint" data-play="roll" type="button">Lempar</button><button class="btn ghost" data-play="aimR" type="button">Bidik ▶</button></div>`;
+    if (id === "golf") return `<div class="play-pad"><button class="btn ghost" data-play="aimL" type="button">◀</button><button class="btn mint" data-play="putt" type="button">Putt</button><button class="btn ghost" data-play="aimR" type="button">▶</button></div>`;
+    if (id === "ketapel") return `<div class="play-pad two"><button class="btn mint" data-play="launch" type="button">Lepas Ketapel</button></div>`;
+    if (id === "biliar") return `<div class="play-pad"><button class="btn ghost" data-play="aimL" type="button">◀ Putar</button><button class="btn mint" data-play="cue" type="button">Sodok</button><button class="btn ghost" data-play="aimR" type="button">Putar ▶</button></div>`;
+    if (id === "lompat") return `<div class="play-pad two"><button class="btn mint" data-play="hop" type="button">Tahan / Lompat</button></div>`;
+    if (id === "plinko3d") return `<div class="play-pad"><button class="btn ghost" data-play="aimL" type="button">◀</button><button class="btn gold" data-play="drop" type="button">Jatuhkan</button><button class="btn ghost" data-play="aimR" type="button">▶</button></div>`;
+    return `<div class="play-pad two"><button class="btn mint" data-play="slash" type="button">Tebas dengan swipe</button></div>`;
+  }
+  function renderPlay3d(root, back) {
+    if (!PLAY3D || PLAY3D.id !== ui.arcade || PLAY3D.closed) bootPlay3d(ui.arcade);
+    const meta = PLAY3D_META[ui.arcade];
+    const prize = PLAY3D.prize ? prizeCard(PLAY3D.prize, PLAY3D.note) : "";
+    const again = PLAY3D.won || PLAY3D.lost ? `<button class="btn mint wide" id="playAgain" type="button">Main Lagi</button>` : "";
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner(meta[0], meta[1])}
+      <p class="muted" id="playHint">${esc(PLAY3D.lost ? PLAY3D.note : meta[1])}</p>
+      ${play3dControls()}
+      ${again}
+      <div id="playPrize">${prize}</div>
+    </div>`;
+    bindArcadeBack();
+    root.querySelectorAll("[data-play]").forEach((btn) => {
+      btn.onclick = () => {
+        if (window.ThreeStage && window.ThreeStage.act) window.ThreeStage.act(btn.dataset.play);
+      };
+    });
+    if ($("playAgain")) {
+      $("playAgain").onclick = () => {
+        if (window.ThreeStage) window.ThreeStage.stop();
+        bootPlay3d(ui.arcade);
+        renderArcade();
+      };
+    }
+  }
+
   function renderArcade() {
     const root = $("view-arcade");
     if (!DATA) {
@@ -4675,6 +4770,15 @@
         ["pinball", "visual", "Pinball Mini Novel", "Tembak bola, pantul bumper, buka hadiah", "gold"],
         ["safe", "visual", "Buka Brankas Emas", "Tebak 1–50 dengan petunjuk tinggi rendah", "gold"],
         ["soup", "visual", "Dapur Ramuan Cerita", "Pilih 3 rasa, aduk, sajikan 3 novel", "teal"],
+        ["lorong", "arcade3d", "Lari Lorong Perpustakaan 3D", "3 jalur, lompat rintangan, kumpulkan 10 koin", "teal"],
+        ["tebas", "arcade3d", "Tebas Buku Terbang 3D", "Tebas buku terbang, hindari bom tinta", "coral"],
+        ["basket", "arcade3d", "Lempar Basket Cerita 3D", "Swipe atau tahan, masukkan 5 bola perkamen", "gold"],
+        ["bowling", "arcade3d", "Bowling Pin Buku 3D", "Bidik, gelindingkan, jatuhkan pin buku", "teal"],
+        ["golf", "arcade3d", "Golf Mini Perpustakaan 3D", "Tarik mundur, ayun, masukkan bola ke lubang", "gold"],
+        ["ketapel", "arcade3d", "Ketapel Tumpukan Buku 3D", "Tarik ketapel, runtuhkan menara dan medali", "coral"],
+        ["biliar", "arcade3d", "Biliar Meja Baca 3D", "Putar stik, sodok, masukkan 3 bola cerita", "teal"],
+        ["lompat", "arcade3d", "Lompat Batu Taman 3D", "Tahan untuk isi tenaga, lompat 6 tumpukan", "gold"],
+        ["plinko3d", "arcade3d", "Plinko Koin Novel 3D", "Geser posisi, jatuhkan koin ke slot jackpot", "coral"],
         ["swipe", "temukan", "Swipe Buku", "Geser kartu ala Tinder: simpan atau lewati", "teal"],
         ["wheel", "temukan", "Roda Putar Tema", "12 tema, langsung dapat daftar novel", "gold"],
         ["alchemy", "temukan", "Racik Novel", "Campur 2–3 trope", "teal"],
@@ -4703,6 +4807,7 @@
         ["kuis", "Kuis & Tebakan"],
         ["koleksi", "Kartu & Koleksi"],
         ["visual", "Mini-Game Visual"],
+        ["arcade3d", "Arcade 3D"],
       ];
       const shown = modes.filter((m) => ui.arcadeCat === "semua" || m[1] === ui.arcadeCat);
       const showOrbitLaunch = ui.arcadeCat === "semua" || ui.arcadeCat === "temukan";
@@ -4789,6 +4894,7 @@
     else if (ui.arcade === "pinball") renderPinball(root, back);
     else if (ui.arcade === "safe") renderSafe(root, back);
     else if (ui.arcade === "soup") renderSoup(root, back);
+    else if (PLAY3D_IDS.includes(ui.arcade)) renderPlay3d(root, back);
     syncPlayChrome();
   }
 
@@ -5345,6 +5451,7 @@
   });
   $("badgeBtn").onclick = () => go("profil");
   if ($("gameHudBack")) $("gameHudBack").onclick = () => exitPlay();
+  if ($("gameHudMute")) $("gameHudMute").onclick = () => window.dispatchEvent(new Event("p52-mute-toggle"));
   window.addEventListener("three-ready", () => {
     if (ui.view === "arcade" && ui.arcade) renderArcade();
     else if (playModeOn()) mountThree();
@@ -5391,6 +5498,46 @@
     clawAim(pos) {
       if (!CLAW || CLAW.busy) return;
       CLAW.pos = pos;
+      renderArcade();
+    },
+    clawDrop() {
+      if ($("clawDrop")) $("clawDrop").click();
+    },
+    pinballShoot() {
+      if ($("pinballShoot") && !$("pinballShoot").disabled) $("pinballShoot").click();
+    },
+    stackDrop() {
+      if ($("stackDrop")) $("stackDrop").click();
+    },
+    plinkoDrop() {
+      if ($("plinkoDrop") && !$("plinkoDrop").disabled) $("plinkoDrop").click();
+    },
+    slotSpin() {
+      if ($("slotSpin") && !$("slotSpin").disabled) $("slotSpin").click();
+    },
+    gashaSpin() {
+      if ($("gashaKnob")) $("gashaKnob").click();
+    },
+    scratchDrag() {
+      if ($("scratchAll") && SCRATCH && !SCRATCH.revealed) $("scratchAll").click();
+    },
+    playHud(state) {
+      if (!PLAY3D || !state) return;
+      PLAY3D.live = state;
+      if ($("gameHudScore")) $("gameHudScore").textContent = play3dScore();
+    },
+    playWin(note) {
+      if (!PLAY3D || PLAY3D.prize) return;
+      PLAY3D.won = true;
+      PLAY3D.note = note || "Hadiah Arcade 3D";
+      PLAY3D.prize = pick(BOOKS);
+      addXp(12, PLAY3D.note);
+      renderArcade();
+    },
+    playLose(note) {
+      if (!PLAY3D) return;
+      PLAY3D.lost = true;
+      PLAY3D.note = note || "Ronde selesai";
       renderArcade();
     },
   };

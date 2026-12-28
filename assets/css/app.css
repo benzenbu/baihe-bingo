@@ -2353,6 +2353,58 @@ body.webgl-ambient .zona-hero {
 }
 
 /* Full-screen 3D Play Store stage */
+#slashCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 18;
+  display: none;
+  pointer-events: none;
+}
+#slashCanvas.on { display: block; }
+.juice-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+}
+.juice-pop {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #fff;
+  color: #236B55;
+  font-weight: 900;
+  font-size: 18px;
+  border: 2px solid #B7D9CC;
+  box-shadow: 0 4px 0 #B7D9CC;
+  animation: juicePop 0.85s ease-out forwards;
+}
+@keyframes juicePop {
+  0% { opacity: 0; transform: translate(-50%, -20%) scale(0.7); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  100% { opacity: 0; transform: translate(-50%, -120%) scale(1); }
+}
+.hud-mute {
+  width: 40px;
+  height: 40px;
+  border: 2px solid #CFDCE2;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 16px;
+  pointer-events: auto;
+  box-shadow: 0 3px 0 #CFDCE2;
+}
+.play-pad {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+.play-pad.two { grid-template-columns: 1fr 1fr; }
+.play-pad.four { grid-template-columns: 1fr 1fr 1fr 1fr; }
 .game-hud {
   position: fixed;
   left: 12px;
@@ -2362,7 +2414,7 @@ body.webgl-ambient .zona-hero {
   max-width: none;
   z-index: 24;
   display: none;
-  grid-template-columns: 44px 1fr auto;
+  grid-template-columns: 44px 1fr auto 40px;
   gap: 8px;
   align-items: center;
   padding: env(safe-area-inset-top) 0 0;
@@ -2762,4 +2814,23 @@ body.webgl-game.play-mode .safe-hint {
   z-index: 21;
   text-align: center;
   color: #242B2D;
+}
+body.webgl-game .play-pad,
+body.webgl-game #playAgain,
+body.webgl-game #lorongJump,
+body.webgl-game.play-mode .play-pad,
+body.webgl-game.play-mode #playAgain {
+  position: fixed !important;
+  left: 16px !important;
+  right: 16px !important;
+  bottom: 18px !important;
+  z-index: 21 !important;
+  width: auto !important;
+  max-width: 448px;
+  margin-left: auto;
+  margin-right: auto;
+}
+body.webgl-game #playPrize,
+body.webgl-game #playHint {
+  display: none !important;
 }

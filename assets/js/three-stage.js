@@ -1,4 +1,6 @@
 import * as THREE from "../../vendor/three.module.min.js";
+import { Juice } from "./juice.js";
+import { PLAY_MODES, PlayGames } from "./play-games.js";
 
 const PAL = {
   mist: 0xe6eef1,
@@ -22,6 +24,7 @@ const PAL = {
 const VISUAL = new Set([
   "pinball", "pinata", "claw", "stack", "cookie", "plinko", "slot", "gasha",
   "race", "whack", "safe", "soup", "balloon", "catch", "scratch",
+  ...PLAY_MODES,
 ]);
 
 function mat(color, opts = {}) {
@@ -156,9 +159,16 @@ class ThreeStage {
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this.running = false;
+    this.play = null;
+    this.motes = [];
+    this.bits = [];
+    this.camBase = { x: 0, y: 2.35, z: 5.6, lx: 0, ly: 1.2, lz: 0 };
+    this.squash = [];
     this.boundResize = () => this.resize();
     this.boundPointer = (e) => this.onPointer(e);
     this.boundMove = (e) => this.onMove(e);
+    this.boundUp = (e) => this.onUp(e);
+    this.boundKey = (e) => this.onKey(e);
   }
 
   ensure() {
@@ -177,8 +187,12 @@ class ThreeStage {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 90);
     window.addEventListener("resize", this.boundResize);
+    window.addEventListener("keydown", this.boundKey);
     this.canvas.addEventListener("pointerdown", this.boundPointer);
     this.canvas.addEventListener("pointermove", this.boundMove);
+    this.canvas.addEventListener("pointerup", this.boundUp);
+    this.canvas.addEventListener("pointercancel", this.boundUp);
+    this.play = new PlayGames(this, THREE);
     this.resize();
     return true;
   }
@@ -219,15 +233,20 @@ class ThreeStage {
     this.clearWorld();
     this.mode = "";
     if (this.canvas) this.canvas.classList.remove("on");
+    const slash = document.getElementById("slashCanvas");
+    if (slash) slash.classList.remove("on");
     if (this.renderer) this.renderer.clear();
   }
 
   dispose() {
     this.stop();
     window.removeEventListener("resize", this.boundResize);
+    window.removeEventListener("keydown", this.boundKey);
     if (this.canvas) {
       this.canvas.removeEventListener("pointerdown", this.boundPointer);
       this.canvas.removeEventListener("pointermove", this.boundMove);
+      this.canvas.removeEventListener("pointerup", this.boundUp);
+      this.canvas.removeEventListener("pointercancel", this.boundUp);
     }
     if (this.renderer) {
       this.renderer.dispose();
@@ -261,6 +280,9 @@ class ThreeStage {
     });
     this.root = null;
     this.actors = {};
+    this.motes = [];
+    this.bits = [];
+    this.squash = [];
   }
 
   lights() {
@@ -380,7 +402,9 @@ class ThreeStage {
     this.root = new THREE.Group();
     this.scene.add(this.root);
 
-    if (mode === "race" || mode === "catch") {
+    if (PLAY_MODES.has(mode)) {
+      this.play.build(mode);
+    } else if (mode === "race" || mode === "catch") {
       this.trackWorld();
       this.camera.fov = 60;
       this.camera.position.set(0, 2.45, 6.35);
@@ -392,6 +416,8 @@ class ThreeStage {
       this.camera.lookAt(0, 1.2, 0);
     }
     this.camera.updateProjectionMatrix();
+    this.rememberCam();
+    this.spawnMotes();
 
     const builders = {
       pinball: () => this.buildPinball(),
@@ -411,7 +437,8 @@ class ThreeStage {
       scratch: () => this.buildScratch(),
       ambient: () => this.buildAmbient(),
     };
-    (builders[mode] || builders.ambient)();
+    if (!PLAY_MODES.has(mode)) (builders[mode] || builders.ambient)();
+    this.rememberCam();
     this.sync();
   }
 
@@ -997,8 +1024,60 @@ class ThreeStage {
     this.raycaster.setFromCamera(this.pointer, this.camera);
   }
 
+  rememberCam() {
+    if (!this.camera) return;
+    this.camBase = {
+      x: this.camera.position.x,
+      y: this.camera.position.y,
+      z: this.camera.position.z,
+      lx: 0,
+      ly: 1.1,
+      lz: 0,
+    };
+  }
+
+  spawnMotes() {
+    this.motes = [];
+    for (let i = 0; i < 36; i++) {
+      const mote = new THREE.Mesh(
+        new THREE.SphereGeometry(0.035 + (i % 3) * 0.012, 8, 6),
+        mat([PAL.mint2, PAL.sand2, PAL.white][i % 3], { emissive: PAL.mint2, emissiveIntensity: 0.55, transparent: true, opacity: 0.8 })
+      );
+      mote.position.set((Math.random() - 0.5) * 8, 0.4 + Math.random() * 3.4, (Math.random() - 0.5) * 8);
+      mote.userData.seed = Math.random() * 10;
+      this.scene.add(mote);
+      this.motes.push(mote);
+    }
+  }
+
+  juiceBurst(pos, color = PAL.mint2, n = 12) {
+    if (!this.scene || !pos) return;
+    for (let i = 0; i < n; i++) {
+      const bit = new THREE.Mesh(
+        new THREE.BoxGeometry(0.07, 0.07, 0.07),
+        mat(color, { emissive: color, emissiveIntensity: 0.4 })
+      );
+      bit.position.copy(pos);
+      bit.userData.vel = new THREE.Vector3((Math.random() - 0.5) * 3.2, 1.6 + Math.random() * 2.4, (Math.random() - 0.5) * 3.2);
+      bit.userData.life = 0.7;
+      this.scene.add(bit);
+      this.bits.push(bit);
+    }
+  }
+
+  juiceShake(n) {
+    Juice.addShake(n);
+  }
+
+  juiceSquash(obj) {
+    if (!obj) return;
+    obj.scale.set(1.16, 0.82, 1.16);
+    this.squash.push(obj);
+  }
+
   onMove(e) {
     if (!this.running || !this.camera) return;
+    if (PLAY_MODES.has(this.mode) && this.play) this.play.pointer("move", e);
     if (this.mode === "catch" && window.P52 && window.P52.catchMove) {
       window.P52.catchMove((e.clientX / window.innerWidth) * 100);
     }
@@ -1006,6 +1085,19 @@ class ThreeStage {
       const x = e.clientX / window.innerWidth;
       window.P52.clawAim(Math.max(0, Math.min(3, Math.round(x * 3))));
     }
+    if (this.mode === "scratch" && window.P52 && window.P52.scratchDrag) window.P52.scratchDrag();
+  }
+
+  onUp(e) {
+    if (!this.running) return;
+    if (PLAY_MODES.has(this.mode) && this.play) this.play.pointer("up", e);
+  }
+
+  onKey(e) {
+    if (!this.running) return;
+    if (PLAY_MODES.has(this.mode) && this.play) this.play.key(e);
+    if (this.mode === "stack" && (e.key === " " || e.key === "Enter") && window.P52 && window.P52.stackDrop) window.P52.stackDrop();
+    if (this.mode === "pinball" && (e.key === " " || e.key === "Enter") && window.P52 && window.P52.pinballShoot) window.P52.pinballShoot();
   }
 
   onPointer(e) {
@@ -1037,18 +1129,31 @@ class ThreeStage {
       }
     }
     this.onMove(e);
+    if (PLAY_MODES.has(this.mode) && this.play) this.play.pointer("down", e);
     if (this.mode === "claw" && s.claw && window.P52 && window.P52.clawAim) {
       const x = e.clientX / window.innerWidth;
       window.P52.clawAim(Math.max(0, Math.min(3, Math.round(x * 3))));
     }
+    if (this.mode === "pinball" && window.P52 && window.P52.pinballShoot) window.P52.pinballShoot();
+    if (this.mode === "stack" && window.P52 && window.P52.stackDrop) window.P52.stackDrop();
+    if (this.mode === "plinko" && window.P52 && window.P52.plinkoDrop) window.P52.plinkoDrop();
+    if (this.mode === "slot" && window.P52 && window.P52.slotSpin) window.P52.slotSpin();
+    if (this.mode === "gasha" && window.P52 && window.P52.gashaSpin) window.P52.gashaSpin();
+    if (this.mode === "scratch" && window.P52 && window.P52.scratchDrag) window.P52.scratchDrag();
+    if (this.mode === "pinata") this.juiceShake(0.16);
+    Juice.audio();
   }
 
   loop() {
     this.raf = requestAnimationFrame(() => this.loop());
-    if (!this.running || !this.renderer) return;
+    if (!this.running || !this.renderer || !this.scene) return;
     const t = this.clock.getElapsedTime();
     const dt = Math.min(0.05, this.clock.getDelta() || 0.016);
     this.sync();
+    if (!this.running || !this.scene) return;
+    if (PLAY_MODES.has(this.mode) && this.play) this.play.tick(dt, t);
+    this.tickExistingIdle(dt, t);
+    this.tickJuice(dt, t);
     if (this.actors.books) {
       this.actors.books.forEach((b, i) => {
         b.position.y = 1.15 + Math.sin(t * 1.2 + i) * 0.18;
@@ -1068,7 +1173,7 @@ class ThreeStage {
       }
       this.actors.mover.position.y += Math.sin(t * 3) * 0.002;
     }
-    if (this.mode === "pinball" && this.actors.ball) {
+    if (this.running && this.mode === "pinball" && this.actors.ball && this.actors.bumpers) {
       if (this.actors.pinballBusy) {
         if (this.actors.ballVel.lengthSq() < 0.01) this.actors.ballVel.set((Math.random() - 0.5) * 2.2, 0, -4.2);
         this.actors.ball.position.addScaledVector(this.actors.ballVel, dt);
@@ -1097,7 +1202,7 @@ class ThreeStage {
         this.actors.ballShadow.position.z = this.actors.ball.position.z;
       }
     }
-    if (this.mode === "plinko" && this.actors.coin) {
+    if (this.running && this.mode === "plinko" && this.actors.coin) {
       if (this.actors.plinkoBusy) {
         this.actors.coin.position.y -= 1.8 * dt;
         this.actors.coin.position.x += Math.sin(t * 9) * 0.4 * dt * 8;
@@ -1124,7 +1229,127 @@ class ThreeStage {
         if (b.position.z > 2.2) b.position.z = -8 - i;
       });
     }
+    if (!this.running || !this.scene || !this.camera) return;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  tickJuice(dt, t) {
+    if (!this.running || !this.scene) return;
+    const shake = Juice.tickShake(dt);
+    if (this.camera && this.camBase) {
+      const follow = this.mode === "lorong" || this.mode === "lompat";
+      if (follow) {
+        this.camera.position.x += (Math.random() - 0.5) * shake;
+        this.camera.position.y += (Math.random() - 0.5) * shake * 0.6;
+      } else {
+        this.camera.position.x = this.camBase.x + Math.sin(t * 0.7) * 0.08 + (Math.random() - 0.5) * shake;
+        this.camera.position.y = this.camBase.y + Math.sin(t * 1.1) * 0.05 + (Math.random() - 0.5) * shake * 0.6;
+        this.camera.position.z = this.camBase.z + Math.cos(t * 0.55) * 0.06;
+      }
+    }
+    this.motes.forEach((m, i) => {
+      m.position.y += Math.sin(t * 1.4 + m.userData.seed) * 0.004;
+      m.position.x += Math.cos(t * 0.6 + i) * 0.003;
+      m.rotation.y += 0.02;
+      if (m.position.y > 4.2) m.position.y = 0.3;
+    });
+    this.bits = this.bits.filter((bit) => {
+      bit.userData.life -= dt;
+      bit.userData.vel.y -= 8 * dt;
+      bit.position.addScaledVector(bit.userData.vel, dt);
+      bit.rotation.x += 4 * dt;
+      bit.scale.multiplyScalar(0.98);
+      if (bit.userData.life <= 0) {
+        this.scene.remove(bit);
+        return false;
+      }
+      return true;
+    });
+    this.squash.forEach((obj) => obj.scale.lerp(new THREE.Vector3(1, 1, 1), 0.16));
+  }
+
+  tickExistingIdle(dt, t) {
+    if (!this.running) return;
+    if (this.mode === "pinball") {
+      (this.actors.bumpers || []).forEach((bp, i) => {
+        const pulse = 1 + Math.sin(t * 3.2 + i) * 0.08;
+        if (!this.actors.pinballBusy) bp.scale.setScalar(pulse);
+        bp.rotation.y += 0.4 * dt;
+      });
+      if (this.actors.ball && !this.actors.pinballBusy) {
+        this.actors.ball.position.y = 0.95 + Math.sin(t * 3) * 0.05;
+        this.actors.ball.rotation.y += 1.2 * dt;
+      }
+    }
+    if (this.mode === "pinata" && this.actors.pinata) {
+      this.actors.pinata.position.y = Math.sin(t * 2.1) * 0.08;
+      this.actors.pinata.rotation.z = Math.sin(t * 2.4) * 0.16;
+    }
+    if (this.mode === "claw" && this.actors.claw) {
+      this.actors.claw.rotation.z = Math.sin(t * 1.8) * 0.08;
+      this.actors.claw.position.y += Math.sin(t * 2.2) * 0.004;
+      (this.actors.caps || []).forEach((c, i) => {
+        c.rotation.y += 0.4 * dt;
+        c.position.y = 0.62 + Math.sin(t * 2 + i) * 0.03;
+      });
+    }
+    if (this.mode === "cookie") {
+      if (this.actors.cookieL) this.actors.cookieL.rotation.z = Math.sin(t * 1.6) * 0.06;
+      if (this.actors.cookieR) this.actors.cookieR.rotation.z = -Math.sin(t * 1.6) * 0.06;
+    }
+    if (this.mode === "plinko") {
+      (this.actors.pegs || []).forEach((p, i) => p.scale.setScalar(1 + Math.sin(t * 3 + i) * 0.08));
+      if (this.actors.coin && !this.actors.plinkoBusy) {
+        this.actors.coin.position.y = 5.15 + Math.sin(t * 3.4) * 0.08;
+        this.actors.coin.rotation.z += 1.6 * dt;
+      }
+    }
+    if (this.mode === "slot" && this.actors.drums && !this.actors.spinSlot) {
+      this.actors.drums.forEach((d, i) => { d.rotation.x += (0.25 + i * 0.05) * dt; });
+      if (this.actors.lever) this.actors.lever.rotation.z = Math.sin(t * 1.5) * 0.08;
+    }
+    if (this.mode === "gasha") {
+      if (this.actors.dial && !this.actors.spinGasha) this.actors.dial.rotation.z += 0.4 * dt;
+    }
+    if (this.mode === "race") {
+      (this.actors.racers || []).forEach((r, i) => {
+        r.position.y = 0.4 + Math.sin(t * 6 + i) * 0.05;
+        r.rotation.y = Math.sin(t * 2 + i) * 0.08;
+      });
+    }
+    if (this.mode === "whack") {
+      (this.actors.holes || []).forEach((h, i) => { h.scale.setScalar(1 + Math.sin(t * 2.4 + i) * 0.05); });
+    }
+    if (this.mode === "safe" && this.actors.dial) this.actors.dial.rotation.z += 0.25 * dt;
+    if (this.mode === "scratch" && this.actors.scratch) {
+      this.actors.scratch.rotation.y = Math.sin(t * 1.2) * 0.08;
+      this.actors.scratch.position.y = 1.55 + Math.sin(t * 1.8) * 0.04;
+    }
+    if (this.mode === "stack" && this.actors.mover && this.actors.mover.visible) {
+      this.actors.mover.rotation.y = Math.sin(t * 1.6) * 0.08;
+    }
+    if (this.mode === "catch" && this.actors.basket) {
+      this.actors.basket.position.y = 0.44 + Math.sin(t * 3) * 0.03;
+    }
+    if (this.mode === "soup") {
+      (this.actors.bottles || []).forEach((b) => { b.rotation.y += 0.8 * dt; });
+    }
+  }
+
+  probe() {
+    const pts = [];
+    const grab = (obj) => {
+      if (!obj || !obj.position) return;
+      pts.push(+obj.position.x.toFixed(3), +obj.position.y.toFixed(3), +obj.position.z.toFixed(3), +(obj.rotation.y || 0).toFixed(3));
+    };
+    grab(this.camera);
+    this.motes.slice(0, 4).forEach(grab);
+    Object.values(this.actors).forEach((v) => {
+      if (v && v.position) grab(v);
+      if (Array.isArray(v)) v.slice(0, 3).forEach(grab);
+    });
+    const play = this.play && PLAY_MODES.has(this.mode) ? this.play.probe() : null;
+    return { mode: this.mode, t: this.clock.getElapsedTime(), pts, play, motes: this.motes.length };
   }
 }
 
@@ -1134,6 +1359,8 @@ window.ThreeStage = {
   stop: () => stage.stop(),
   dispose: () => stage.dispose(),
   isVisual: (mode) => VISUAL.has(mode),
+  act: (name) => stage.play && stage.play.act(name),
+  probe: () => stage.probe(),
   ready: true,
 };
 window.dispatchEvent(new Event("three-ready"));
