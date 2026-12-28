@@ -1202,6 +1202,44 @@ select, .exclude {
 }
 .author-row b { display: block; }
 .author-row span { color: #5b6777; font-size: 12px; font-weight: 700; }
+.kolase-hits { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.kolase-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 8px 0;
+}
+.kolase-cell {
+  min-height: 108px;
+  text-align: left;
+  border: 2px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  padding: 6px;
+  box-shadow: 0 2px 0 #e2e8f0;
+}
+.kolase-cell b {
+  display: block;
+  font-size: 11px;
+  line-height: 1.25;
+}
+.kolase-cell span, .kolase-cell i {
+  display: block;
+  margin-top: 4px;
+  font-size: 10px;
+  font-style: normal;
+  color: #5b6777;
+  font-weight: 700;
+}
+.kolase-cell i {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f0fdfa;
+  color: #0f766e;
+}
+.wrap-block { margin: 8px 0; }
+.wrap-block b { display: block; margin-bottom: 4px; }
 
 @media (min-width: 481px) {
   body { background: #f8fafc; }
