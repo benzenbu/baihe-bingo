@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Pustaka & Game Buku 52shuku</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <b>Pustaka 52shuku</b>
+        <span id="brandSub">10.205 novel GL</span>
+      </div>
+      <div class="hud">
+        <div class="hud-row">
+          <span id="lvLabel">Lv. 1 Pembaca Pemula</span>
+          <em id="xpLabel">0 XP</em>
+        </div>
+        <div class="xp" aria-hidden="true"><i id="xpBar"></i></div>
+      </div>
+      <button class="badge-count" id="badgeBtn" type="button" title="Lencana">0</button>
+    </header>
+
+    <main>
+      <section class="view on" id="view-beranda" data-view="beranda"></section>
+      <section class="view" id="view-bingo" data-view="bingo"></section>
+      <section class="view" id="view-gacha" data-view="gacha"></section>
+      <section class="view" id="view-arcade" data-view="arcade"></section>
+      <section class="view" id="view-profil" data-view="profil"></section>
+    </main>
+
+    <nav class="nav" aria-label="Menu utama">
+      <button type="button" data-go="beranda" class="on"><span class="ico">⌂</span>Beranda</button>
+      <button type="button" data-go="bingo"><span class="ico bingo">▦</span>Bingo</button>
+      <button type="button" data-go="gacha"><span class="ico gacha">◆</span>Gacha</button>
+      <button type="button" data-go="arcade"><span class="ico arcade">▶</span>Arcade</button>
+      <button type="button" data-go="profil"><span class="ico profil">☺</span>Profil</button>
+    </nav>
+  </div>
+
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-card" id="sheetCard"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <canvas class="confetti hidden" id="confetti"></canvas>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>

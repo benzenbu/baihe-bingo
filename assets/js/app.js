@@ -1,0 +1,1555 @@
+(() => {
+  const SAVE = "p52-v1";
+  const STATUS = ["Tamat", "Tamat + cerita sampingan", "Cerita sampingan"];
+  const PAGE = 16;
+  const LEVELS = [
+    [1, "Pembaca Pemula", 0],
+    [2, "Pembaca Rajin", 80],
+    [3, "Pemburu Trope", 200],
+    [4, "Kolektor Kartu", 380],
+    [5, "Juara Bingo", 620],
+    [6, "Penjaga Rak", 920],
+    [7, "Master Pustaka", 1300],
+    [8, "Legenda 52shuku", 1800],
+  ];
+  const BADGES = [
+    ["buka", "Pembuka Katalog", "Buka 1 novel"],
+    ["baca5", "Lima Judul", "Tandai 5 sudah dibaca"],
+    ["bingo", "Bingo Pertama", "Selesaikan 1 garis bingo"],
+    ["ssr", "Kartu Emas", "Dapat SSR"],
+    ["gacha10", "Sepuluh Tarikan", "Tarik 10 kartu"],
+    ["juara", "Juara Pilih Mana", "Menangkan turnamen"],
+    ["roda", "Pemutar Tema", "Putar roda tema"],
+    ["racik", "Alkemis Trope", "Racik novel"],
+    ["peta", "Pendaki Peta", "Selesaikan 1 stage"],
+    ["tebak", "Penebak Genre", "Jawab benar 3 kali"],
+    ["peti", "Pemburu Hidden Gem", "Buka peti harta"],
+    ["kapsul", "Kapsul Hoki", "Buka kapsul harian"],
+    ["misi", "Misi Beres", "Klaim 3 misi harian"],
+    ["lv5", "Naik Level", "Capai Lv. 5"],
+  ];
+  const QUEST_POOL = [
+    ["open3", "Buka 3 novel dari daftar", 20],
+    ["want1", "Tandai 1 novel Ingin Dibaca", 15],
+    ["read1", "Tandai 1 novel Sudah Dibaca", 20],
+    ["gacha1", "Tarik 1 kartu gacha", 15],
+    ["bingo1", "Centang 1 sel bingo", 20],
+    ["guess1", "Main Tebak Genre 1 kali", 15],
+    ["wheel1", "Putar Roda Tema", 15],
+    ["gem1", "Buka Peti Hidden Gem", 15],
+  ];
+  const FORTUNES = [
+    "Hari ini cocok buat novel yang pelan-pelan, bukan yang langsung meledak.",
+    "Kalau ragu, ambil yang halamannya pendek dulu. Nanti lanjut yang panjang.",
+    "Ada cerita yang baru kerasa setelah bab tengah. Kasih kesempatan.",
+    "Mood kamu lagi minta yang manis. Jangan dipaksa angst.",
+    "Coba rak yang jarang kamu buka. Hidden gem sering sembunyi di situ.",
+    "Satu novel tamat hari ini sudah cukup. Jangan marathon kalau capek.",
+    "Kalau sinopsisnya bikin penasaran di kalimat pertama, itu tandanya.",
+    "Simpan dulu yang belum sempat. Nanti dia nunggu di rak Ingin Dibaca.",
+  ];
+  const WHEEL = [
+    ["Kultivasi", ["kultivasi", "xianxia"]],
+    ["Kampus", ["kampus", "sekolah"]],
+    ["CEO", ["ceo", "dunia kerja"]],
+    ["Showbiz", ["hiburan", "aktris", "idol"]],
+    ["Istana", ["istana", "kerajaan", "kuno"]],
+    ["Transmigrasi", ["transmigrasi", "masuk ke novel", "masuk novel"]],
+    ["Reborn", ["terlahir kembali", "reborn", "kelahiran kembali"]],
+    ["Kiamat", ["kiamat", "zombie", "survival"]],
+    ["Misteri", ["misteri", "detektif", "horor"]],
+    ["ABO", ["abo"]],
+    ["Cozy", ["bertani", "kuliner", "kedai", "memasak"]],
+    ["Sistem", ["sistem"]],
+  ];
+  const BINGO_BOARDS = {
+    xianxia: {
+      name: "Kultivasi & Xianxia",
+      cells: [
+        ["Sekte", ["sekte", "guru-murid", "shizun"]],
+        ["Kultivasi", ["kultivasi", "xianxia"]],
+        ["Iblis", ["iblis", "sesat"]],
+        ["Pedang", ["pedang", "pendekar"]],
+        ["Takdir", ["takdir", "melawan"]],
+        ["Guru murid", ["guru", "murid", "shizun"]],
+        ["Jianghu", ["jianghu", "persilatan", "wuxia"]],
+        ["Naga", ["naga", "phoenix"]],
+        ["Dewa", ["dewa", "kayangan"]],
+        ["Siluman", ["siluman", "rubah"]],
+        ["Fantasi timur", ["fantasi timur", "xuanhuan"]],
+        ["Aliran lurus", ["lurus", "pendekar"]],
+        ["Naik level", ["kultivasi", "sistem"]],
+        ["Imortal", ["kultivasi", "xianxia", "imortal"]],
+        ["Larangan", ["terlarang", "guru"]],
+        ["Kuil", ["sekte", "kuil"]],
+        ["Racun", ["racun", "alkimia"]],
+        ["Elemen", ["elemen", "api", "es"]],
+        ["Roh", ["roh", "arwah"]],
+        ["Kuno", ["kuno", "kerajaan"]],
+        ["Sihir", ["sihir", "fantasi"]],
+        ["Mitos", ["mitos", "mitologi"]],
+        ["Pendekar", ["pendekar", "wuxia"]],
+        ["Ikatan sekte", ["sekte", "ikatan"]],
+        ["Dunia lain", ["dunia lain", "fantasi"]],
+      ],
+    },
+    showbiz: {
+      name: "Showbiz & CEO",
+      cells: [
+        ["Dunia hiburan", ["hiburan", "entertainment"]],
+        ["Aktris", ["aktris", "film"]],
+        ["Idol", ["idol", "musik"]],
+        ["CEO", ["ceo"]],
+        ["Kantor", ["kantor", "dunia kerja"]],
+        ["Keluarga kaya", ["keluarga kaya", "konglomerat"]],
+        ["Kontrak", ["kontrak", "pernikahan kontrak"]],
+        ["Usia beda", ["beda usia", "senior"]],
+        ["Live", ["siaran", "live", "streaming"]],
+        ["Survival show", ["survival show", "audisi"]],
+        ["Esports", ["esport", "game"]],
+        ["Model", ["mode", "busana"]],
+        ["Penulis", ["penulis", "sastra"]],
+        ["Dokter", ["dokter", "tabib"]],
+        ["Pengacara", ["pengacara", "hakim"]],
+        ["Bisnis", ["bisnis", "usaha"]],
+        ["Modern", ["modern"]],
+        ["Manis", ["manis", "romantis"]],
+        ["Rival", ["rival", "musuh"]],
+        ["Rahasia", ["identitas", "rahasia"]],
+        ["Kota", ["modern", "kota"]],
+        ["Atasan", ["mentor", "atasan", "ceo"]],
+        ["Comeback", ["balikan", "mantan"]],
+        ["Kampanye", ["hiburan", "panggung"]],
+        ["Pasangan kuat", ["sama-sama", "tangguh"]],
+      ],
+    },
+    reborn: {
+      name: "Reborn & Transmigrasi",
+      cells: [
+        ["Terlahir kembali", ["terlahir kembali", "reborn"]],
+        ["Transmigrasi", ["transmigrasi"]],
+        ["Masuk novel", ["masuk ke novel", "masuk novel"]],
+        ["Quick wear", ["cepat", "quick", "lintas dunia"]],
+        ["Sistem", ["sistem"]],
+        ["Balas dendam", ["balas dendam", "dendam"]],
+        ["Ubah nasib", ["nasib", "takdir"]],
+        ["Tokoh tumbal", ["tumbal", "penjahat"]],
+        ["Penebusan", ["penebusan"]],
+        ["Ingatan lama", ["ingatan", "amnesia"]],
+        ["Dunia buku", ["masuk ke novel", "buku"]],
+        ["Misi", ["misi", "sistem"]],
+        ["Kiamat", ["kiamat"]],
+        ["Game", ["game", "npc"]],
+        ["Lintas waktu", ["lintas waktu", "waktu"]],
+        ["Identitas baru", ["identitas", "jati diri"]],
+        ["Selamatkan", ["selamatkan", "antagonis"]],
+        ["Kembali ke masa", ["kembali", "masa"]],
+        ["Villainess", ["penjahat", "tokoh pendukung"]],
+        ["Face slap", ["balik keadaan", "remeh"]],
+        ["Kedua kali", ["terlahir", "kedua"]],
+        ["Plot armor", ["sistem", "misi"]],
+        ["Dunia lain", ["dunia lain", "isekai", "transmigrasi"]],
+        ["Cepat tamat", ["cepat"]],
+        ["Rahasia plot", ["masuk ke novel", "rahasia"]],
+      ],
+    },
+    kampus: {
+      name: "Kampus & Harian",
+      cells: [
+        ["Kampus", ["kampus", "sekolah"]],
+        ["Teman kecil", ["teman masa kecil", "sahabat"]],
+        ["Cinta diam", ["cinta diam", "diam-diam"]],
+        ["Kakak tingkat", ["kakak", "adik tingkat", "senior"]],
+        ["Harian", ["kehidupan sehari", "harian"]],
+        ["Manis", ["manis", "fluff"]],
+        ["Slow burn", ["slow burn", "perlahan"]],
+        ["Kosan", ["tinggal bersama"]],
+        ["Olahraga", ["olahraga", "atlet"]],
+        ["Musik", ["musik", "band"]],
+        ["Kafe", ["kafe", "kedai"]],
+        ["Kucing", ["kucing", "hewan"]],
+        ["Masak", ["masak", "kuliner"]],
+        ["Komedi", ["komedi", "kocak"]],
+        ["Sahabat", ["sahabat", "teman"]],
+        ["Reuni", ["reuni", "bertemu"]],
+        ["Sekolah", ["sekolah"]],
+        ["Juara kelas", ["juara", "sekolah"]],
+        ["Tetangga", ["tetangga", "teman"]],
+        ["Liburan", ["perjalanan", "libur"]],
+        ["Hewan", ["hewan", "peliharaan"]],
+        ["Toko buku", ["toko buku", "kedai"]],
+        ["Hangat", ["hangat", "manis"]],
+        ["Muda", ["muda", "kampus"]],
+        ["Janji", ["janji", "cinta"]],
+      ],
+    },
+    istana: {
+      name: "Istana & Kerajaan",
+      cells: [
+        ["Istana", ["istana"]],
+        ["Kerajaan", ["kerajaan", "kuno"]],
+        ["Putri", ["putri", "bangsawan"]],
+        ["Permaisuri", ["permaisuri", "kaisar"]],
+        ["Intrik", ["intrik", "kekuasaan"]],
+        ["Jenderal", ["jenderal", "panglima"]],
+        ["Menyamar pria", ["menyamar"]],
+        ["Nikah kontrak", ["nikah", "kontrak"]],
+        ["Perjodohan", ["perjodohan", "dijodoh"]],
+        ["Harem", ["istana", "selir"]],
+        ["Perang", ["perang", "panglima"]],
+        ["Minguo", ["minguo", "republik"]],
+        ["Opera", ["opera", "panggung"]],
+        ["Mata-mata", ["mata-mata", "spion"]],
+        ["Keluarga tua", ["keluarga", "rumah tua"]],
+        ["Tahta", ["tahta", "kaisar"]],
+        ["Pengawal", ["pengawal", "jenderal"]],
+        ["Dua kerajaan", ["kerajaan", "musuh"]],
+        ["Bangsawan", ["bangsawan", "putri"]],
+        ["Sejarah", ["sejarah", "kuno"]],
+        ["Pedang istana", ["pedang", "istana"]],
+        ["Surat", ["surat"]],
+        ["Kaisar wanita", ["kaisar", "perempuan"]],
+        ["Aliansi", ["aliansi", "misi"]],
+        ["Balas istana", ["istana", "dendam"]],
+      ],
+    },
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) =>
+    String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const ui = {
+    view: "beranda",
+    arcade: "",
+    q: "",
+    pages: "",
+    exclude: "",
+    section: "",
+    shelf: "",
+    sort: "populer",
+    shown: PAGE,
+    bingoBoard: "xianxia",
+    bingoRand: null,
+    gachaShelf: "",
+    gachaPages: "",
+    gachaExclude: "",
+    gachaKeys: null,
+    blind: false,
+    albumRar: "",
+    albumTab: false,
+    vsTheme: "",
+    alchemy: [],
+    guess: null,
+    wheelAngle: 0,
+    wheelSpinning: false,
+  };
+
+  let DATA = null;
+  let TEASERS = [];
+  let HOME = [];
+  let BOOKS = [];
+  let SYN = {};
+  let loadingIndex = null;
+
+  const defaultState = () => ({
+    xp: 0,
+    want: [],
+    read: [],
+    badges: [],
+    bingo: {},
+    bingoLines: {},
+    album: [],
+    questDay: "",
+    quests: [],
+    questProg: {},
+    claimed: [],
+    map: 1,
+    mapDone: {},
+    guessOk: 0,
+    fortuneDay: "",
+    fortuneId: null,
+    fortuneMsg: "",
+    stats: { open: 0, gacha: 0, wheel: 0, gem: 0 },
+  });
+
+  let S = load();
+
+  function load() {
+    try {
+      return { ...defaultState(), ...JSON.parse(localStorage.getItem(SAVE) || "{}") };
+    } catch {
+      return defaultState();
+    }
+  }
+  function save() {
+    localStorage.setItem(SAVE, JSON.stringify(S));
+    paintHud();
+  }
+  function today() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  function seed(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  function rng(seedNum) {
+    let x = seedNum || 1;
+    return () => {
+      x ^= x << 13;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      return ((x >>> 0) % 10000) / 10000;
+    };
+  }
+  function pick(arr, rand = Math.random) {
+    return arr[Math.floor(rand() * arr.length)];
+  }
+  function shuffle(arr, rand = Math.random) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  function toast(msg) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.classList.add("on");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("on"), 1800);
+  }
+  function levelInfo(xp) {
+    let cur = LEVELS[0];
+    for (const row of LEVELS) if (xp >= row[2]) cur = row;
+    const idx = LEVELS.findIndex((r) => r[0] === cur[0]);
+    const next = LEVELS[idx + 1];
+    const span = next ? next[2] - cur[2] : 400;
+    const got = xp - cur[2];
+    return { lv: cur[0], name: cur[1], pct: Math.max(0, Math.min(100, (got / span) * 100)), xp };
+  }
+  function addXp(n, why) {
+    S.xp += n;
+    if (levelInfo(S.xp).lv >= 5) unlock("lv5");
+    save();
+    if (why) toast(`+${n} XP · ${why}`);
+  }
+  function unlock(id) {
+    if (!S.badges.includes(id)) {
+      S.badges.push(id);
+      save();
+    }
+  }
+  function bumpQuest(id, n = 1) {
+    ensureQuests();
+    S.questProg[id] = (S.questProg[id] || 0) + n;
+    save();
+  }
+  function ensureQuests() {
+    const day = today();
+    if (S.questDay === day && S.quests.length === 3) return;
+    const rand = rng(seed("quest-" + day));
+    S.questDay = day;
+    S.quests = shuffle(QUEST_POOL, rand).slice(0, 3).map((q) => q[0]);
+    S.questProg = {};
+    S.claimed = [];
+    S.stats.open = 0;
+    save();
+  }
+
+  function paintHud() {
+    const info = levelInfo(S.xp);
+    $("lvLabel").textContent = `Lv.${info.lv} ${info.name.replace("Pembaca ", "")}`;
+    $("xpLabel").textContent = `${S.xp} XP`;
+    $("xpBar").style.width = info.pct + "%";
+    $("badgeBtn").textContent = String(S.badges.length);
+  }
+
+  function book(id) {
+    return BOOKS[id];
+  }
+  function teaser(id) {
+    return TEASERS[id] || (HOME[id] && HOME[id].e) || "";
+  }
+  function urlOf(b) {
+    return (DATA ? DATA.urlPrefix : "https://www.52shuku.net") + b.path;
+  }
+  function hay(b) {
+    return b._hay;
+  }
+  function inPages(b, range) {
+    if (!range) return true;
+    if (range === "1-100") return b.pages >= 1 && b.pages <= 100;
+    if (range === "101-200") return b.pages >= 101 && b.pages <= 200;
+    if (range === "201-300") return b.pages >= 201 && b.pages <= 300;
+    if (range === "301+") return b.pages >= 301;
+    return true;
+  }
+  function excluded(b, text) {
+    if (!text) return false;
+    const parts = text
+      .toLowerCase()
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return parts.some((p) => hay(b).includes(p));
+  }
+  function matchKeys(b, keys) {
+    const h = hay(b);
+    return keys.some((k) => h.includes(k));
+  }
+  function rarity(b) {
+    if (b.likes >= 17500 || b.pages >= 400) return "ssr";
+    if (b.likes >= 7000 || b.pages >= 250) return "sr";
+    return "r";
+  }
+  function filtered(opts = {}) {
+    const q = (opts.q ?? ui.q).trim().toLowerCase();
+    const pages = opts.pages ?? ui.pages;
+    const exclude = opts.exclude ?? ui.exclude;
+    const section = opts.section ?? ui.section;
+    const shelf = opts.shelf ?? ui.shelf;
+    const sort = opts.sort ?? ui.sort;
+    let list = BOOKS.filter((b) => {
+      if (q && !hay(b).includes(q)) return false;
+      if (!inPages(b, pages)) return false;
+      if (excluded(b, exclude)) return false;
+      if (shelf !== "" && shelf != null && !b.shelves.includes(Number(shelf))) return false;
+      if (section !== "" && section != null) {
+        const sec = Number(section);
+        const ok = b.shelves.some((si) => DATA.shelves[si][1] === sec);
+        if (!ok) return false;
+      }
+      if (opts.keys && !matchKeys(b, opts.keys)) return false;
+      return true;
+    });
+    if (sort === "terbaru") list.sort((a, b) => b.days - a.days || b.likes - a.likes);
+    else if (sort === "halaman") list.sort((a, b) => b.pages - a.pages || b.likes - a.likes);
+    else list.sort((a, b) => b.likes - a.likes);
+    return list;
+  }
+
+  async function fetchJson(path) {
+    const res = await fetch(path);
+    if (!res.ok) throw new Error("Gagal muat " + path);
+    return res.json();
+  }
+  async function loadHome() {
+    const home = await fetchJson("assets/data/home.json");
+    HOME = home.books;
+    $("brandSub").textContent = home.n.toLocaleString("id-ID") + " novel GL";
+  }
+  async function loadIndex() {
+    if (DATA) return;
+    if (loadingIndex) return loadingIndex;
+    loadingIndex = (async () => {
+      const [index, teasers] = await Promise.all([
+        fetchJson("assets/data/index.json"),
+        fetchJson("assets/data/teasers.json"),
+      ]);
+      DATA = index;
+      TEASERS = teasers;
+      BOOKS = index.books.map((row, id) => {
+        const tags = row[7].map((i) => index.tags[i]);
+        const shelves = row[8];
+        const shelfNames = shelves.map((i) => index.shelves[i][0]);
+        const genre = index.genres[row[6]] || "";
+        const b = {
+          id,
+          title: row[0],
+          zh: row[1],
+          author: row[2],
+          pages: row[3],
+          likes: row[4],
+          status: row[5],
+          genre,
+          tags,
+          shelves,
+          path: row[9],
+          days: row[10],
+        };
+        b._hay = [b.title, b.zh, b.author, b.genre, tags.join(" "), shelfNames.join(" ")]
+          .join(" ")
+          .toLowerCase();
+        return b;
+      });
+    })();
+    return loadingIndex;
+  }
+  async function synopsis(id) {
+    if (SYN[id]) return SYN[id];
+    await loadIndex();
+    const chunk = Math.floor(id / DATA.chunkSize);
+    const name = "assets/data/syn/chunk-" + String(chunk).padStart(2, "0") + ".json";
+    if (!synopsis._chunks) synopsis._chunks = {};
+    if (!synopsis._chunks[chunk]) synopsis._chunks[chunk] = fetchJson(name);
+    const data = await synopsis._chunks[chunk];
+    Object.assign(SYN, data);
+    return SYN[id] || "";
+  }
+
+  function cardHtml(b, extra = "") {
+    const want = S.want.includes(b.id);
+    const read = S.read.includes(b.id);
+    const tags = (b.tags || []).slice(0, 3).map((t) => `<span class="tag">${esc(t)}</span>`).join("");
+    return `<article class="card" data-open="${b.id}">
+      <h3 class="ttl">${esc(b.title)}</h3>
+      <p class="meta">${esc(b.author)} · ${b.pages} hal · ${Number(b.likes).toLocaleString("id-ID")} suka</p>
+      <p class="teaser">${esc(teaser(b.id) || b.teaser || "")}</p>
+      <div class="tags">${tags}</div>
+      <div class="acts">
+        <button class="mini ${want ? "on-want" : ""}" data-want="${b.id}" type="button">Ingin Dibaca</button>
+        <button class="mini ${read ? "on-read" : ""}" data-read="${b.id}" type="button">Sudah Dibaca</button>
+        ${extra}
+      </div>
+    </article>`;
+  }
+  function homeCard(h) {
+    return cardHtml({
+      id: h.id,
+      title: h.t,
+      author: h.a,
+      pages: h.p,
+      likes: h.l,
+      tags: h.tg,
+      teaser: h.e,
+    });
+  }
+
+  function toggleWant(id) {
+    if (S.want.includes(id)) S.want = S.want.filter((x) => x !== id);
+    else {
+      S.want.push(id);
+      bumpQuest("want1");
+    }
+    save();
+  }
+  function toggleRead(id) {
+    if (S.read.includes(id)) S.read = S.read.filter((x) => x !== id);
+    else {
+      S.read.push(id);
+      bumpQuest("read1");
+      if (S.read.length >= 5) unlock("baca5");
+      addXp(8, "Sudah dibaca");
+    }
+    save();
+  }
+
+  async function openNovel(id, opts = {}) {
+    await loadIndex();
+    const b = book(id);
+    if (!b) return;
+    S.stats.open += 1;
+    bumpQuest("open3");
+    unlock("buka");
+    save();
+    const sheet = $("sheet");
+    const card = $("sheetCard");
+    card.innerHTML = `<p class="muted">Memuat sinopsis…</p>`;
+    sheet.classList.add("on");
+    const syn = await synopsis(id);
+    const want = S.want.includes(id);
+    const read = S.read.includes(id);
+    card.innerHTML = `
+      <button class="mini" id="closeSheet" type="button">Tutup</button>
+      <h2>${esc(b.title)}</h2>
+      <p class="muted">${esc(b.zh)} · ${esc(b.author)}</p>
+      <p class="meta">${esc(b.genre)} · ${b.pages} halaman · ${b.likes.toLocaleString("id-ID")} suka · ${STATUS[b.status]}</p>
+      <div class="tags">${b.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
+      <div class="syn" id="synText">${esc(syn)}</div>
+      <div class="acts">
+        <button class="mini ${want ? "on-want" : ""}" data-want="${id}" type="button">Ingin Dibaca</button>
+        <button class="mini ${read ? "on-read" : ""}" data-read="${id}" type="button">Sudah Dibaca</button>
+      </div>
+      <p class="mt8"><a class="btn mint wide" style="display:grid;place-items:center;text-decoration:none" href="${esc(urlOf(b))}" target="_blank" rel="noopener">Baca di 52shuku</a></p>
+      ${opts.bingo ? `<button class="btn gold wide mt8" id="bingoDone" type="button">Centang Selesai (+25 XP)</button>` : ""}
+    `;
+    $("closeSheet").onclick = closeSheet;
+    if (opts.bingo) {
+      $("bingoDone").onclick = () => {
+        markBingo(opts.bingo.board, opts.bingo.cell);
+        closeSheet();
+      };
+    }
+  }
+  function closeSheet() {
+    $("sheet").classList.remove("on");
+  }
+
+  function questHtml() {
+    ensureQuests();
+    return `<div class="quest"><h2>Misi Harian</h2>${S.quests
+      .map((id) => {
+        const q = QUEST_POOL.find((x) => x[0] === id);
+        const need = id === "open3" ? 3 : 1;
+        const got = Math.min(need, S.questProg[id] || 0);
+        const done = got >= need;
+        const claimed = S.claimed.includes(id);
+        return `<div class="quest-item"><span>${esc(q[1])} · ${got}/${need}</span>
+          <button class="mini" data-claim="${id}" type="button" ${!done || claimed ? "disabled" : ""}>${claimed ? "Sudah" : "Klaim +" + q[2]}</button></div>`;
+      })
+      .join("")}</div>`;
+  }
+
+  function renderBeranda() {
+    const root = $("view-beranda");
+    const ready = !!DATA;
+    const list = ready ? filtered() : [];
+    const slice = ready ? list.slice(0, ui.shown) : [];
+    const shelves = DATA
+      ? DATA.shelves
+          .map((s, i) => ({ s, i }))
+          .filter((x) => ui.section === "" || x.s[1] === Number(ui.section))
+      : [];
+    root.innerHTML = `
+      <input class="search" id="q" placeholder="Cari judul, penulis, atau tag" value="${esc(ui.q)}">
+      <div class="chips" id="pageChips">
+        ${["", "1-100", "101-200", "201-300", "301+"]
+          .map((p) => `<button class="chip ${ui.pages === p ? "on" : ""}" data-pages="${p}" type="button">${p || "Semua hal"}</button>`)
+          .join("")}
+      </div>
+      <input class="exclude mt8" id="exclude" placeholder="Tanpa tag/kata, pisah koma" value="${esc(ui.exclude)}">
+      <div class="row2">
+        <select id="sectionSel">
+          <option value="">28 kategori</option>
+          ${(DATA ? DATA.sections : []).map((s, i) => `<option value="${i}" ${String(ui.section) === String(i) ? "selected" : ""}>${esc(s)}</option>`).join("")}
+        </select>
+        <select id="sortSel">
+          <option value="populer" ${ui.sort === "populer" ? "selected" : ""}>Populer</option>
+          <option value="terbaru" ${ui.sort === "terbaru" ? "selected" : ""}>Terbaru</option>
+          <option value="halaman" ${ui.sort === "halaman" ? "selected" : ""}>Halaman</option>
+        </select>
+      </div>
+      <div class="row2">
+        <select id="shelfSel">
+          <option value="">Semua rak</option>
+          ${shelves.map((x) => `<option value="${x.i}" ${String(ui.shelf) === String(x.i) ? "selected" : ""}>${esc(x.s[0])}</option>`).join("")}
+        </select>
+        <button class="btn ghost" id="resetFilter" type="button">Reset</button>
+      </div>
+      ${questHtml()}
+      <div class="menu">
+        <button class="c1" data-go="bingo" type="button">Bingo 5×5<small>Papan trope 52shuku</small></button>
+        <button class="c2" data-go="gacha" type="button">Gacha Kartu<small>SSR, SR, R</small></button>
+        <button class="c3" data-arcade="vs" type="button">Pilih Mana?<small>Turnamen 16 novel</small></button>
+        <button class="c4" data-arcade="wheel" type="button">Roda Tema<small>12 tema populer</small></button>
+        <button class="c5" data-arcade="alchemy" type="button">Racik Novel<small>Campur 2–3 trope</small></button>
+        <button class="c6" data-arcade="map" type="button">Peta Baca<small>10 stage halaman</small></button>
+      </div>
+      <div class="list-head"><h2>Daftar Pustaka Utama</h2><span>${ready ? list.length.toLocaleString("id-ID") + " judul" : "Memuat katalog…"}</span></div>
+      <div id="catalog">
+        ${ready ? slice.map((b) => cardHtml(b)).join("") : HOME.map(homeCard).join("")}
+      </div>
+      ${ready && ui.shown < list.length ? `<button class="btn sky more" id="moreBtn" type="button">Muat lagi</button>` : ""}
+    `;
+    $("q").oninput = (e) => {
+      ui.q = e.target.value;
+      ui.shown = PAGE;
+      renderBeranda();
+      $("q").focus();
+      $("q").setSelectionRange(ui.q.length, ui.q.length);
+    };
+    $("exclude").onchange = (e) => {
+      ui.exclude = e.target.value;
+      ui.shown = PAGE;
+      renderBeranda();
+    };
+    $("sectionSel").onchange = (e) => {
+      ui.section = e.target.value;
+      ui.shelf = "";
+      ui.shown = PAGE;
+      renderBeranda();
+    };
+    $("shelfSel").onchange = (e) => {
+      ui.shelf = e.target.value;
+      ui.shown = PAGE;
+      renderBeranda();
+    };
+    $("sortSel").onchange = (e) => {
+      ui.sort = e.target.value;
+      renderBeranda();
+    };
+    $("resetFilter").onclick = () => {
+      ui.q = ui.pages = ui.exclude = ui.section = ui.shelf = "";
+      ui.sort = "populer";
+      ui.shown = PAGE;
+      renderBeranda();
+    };
+    root.querySelectorAll("[data-pages]").forEach((btn) => {
+      btn.onclick = () => {
+        ui.pages = btn.dataset.pages;
+        ui.shown = PAGE;
+        renderBeranda();
+      };
+    });
+    if ($("moreBtn")) $("moreBtn").onclick = () => {
+      ui.shown += PAGE;
+      renderBeranda();
+    };
+  }
+
+  function currentBoard() {
+    if (ui.bingoBoard === "acak") {
+      if (!ui.bingoRand) {
+        const pool = Object.values(BINGO_BOARDS).flatMap((b) => b.cells);
+        ui.bingoRand = { name: "Papan Acak 5×5", cells: shuffle(pool).slice(0, 25) };
+      }
+      return ui.bingoRand;
+    }
+    return BINGO_BOARDS[ui.bingoBoard];
+  }
+  function cellMatches(cell) {
+    return BOOKS.filter((b) => matchKeys(b, cell[1]));
+  }
+  function bingoKey(board, cell) {
+    return board + ":" + cell;
+  }
+  function markBingo(board, cell) {
+    const key = bingoKey(board, cell);
+    if (S.bingo[key]) return;
+    S.bingo[key] = 1;
+    bumpQuest("bingo1");
+    addXp(25, "Sel bingo");
+    checkBingoLines(board);
+    save();
+    renderBingo();
+  }
+  function checkBingoLines(board) {
+    const done = [];
+    for (let i = 0; i < 25; i++) done[i] = !!S.bingo[bingoKey(board, i)];
+    const lines = [];
+    for (let r = 0; r < 5; r++) lines.push([0, 1, 2, 3, 4].map((c) => r * 5 + c));
+    for (let c = 0; c < 5; c++) lines.push([0, 1, 2, 3, 4].map((r) => r * 5 + c));
+    lines.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
+    let won = 0;
+    lines.forEach((line, idx) => {
+      if (line.every((i) => done[i])) {
+        const k = board + ":L" + idx;
+        if (!S.bingoLines[k]) {
+          S.bingoLines[k] = 1;
+          won++;
+        }
+      }
+    });
+    if (won) {
+      unlock("bingo");
+      addXp(40 * won, "BINGO");
+      celebrate();
+    }
+  }
+  function celebrate() {
+    const canvas = $("confetti");
+    canvas.classList.remove("hidden");
+    canvas.width = innerWidth;
+    canvas.height = innerHeight;
+    const ctx = canvas.getContext("2d");
+    const bits = Array.from({ length: 80 }, () => ({
+      x: Math.random() * canvas.width,
+      y: -20,
+      c: ["#ff5c7c", "#ffb800", "#00bfa5", "#38bdf8", "#8b5cf6"][Math.floor(Math.random() * 5)],
+      v: 2 + Math.random() * 4,
+      s: 4 + Math.random() * 5,
+    }));
+    let t = 0;
+    (function frame() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      bits.forEach((b) => {
+        b.y += b.v;
+        ctx.fillStyle = b.c;
+        ctx.fillRect(b.x, b.y, b.s, b.s);
+      });
+      t++;
+      if (t < 70) requestAnimationFrame(frame);
+      else canvas.classList.add("hidden");
+    })();
+    toast("BINGO! Garis selesai");
+  }
+  function renderBingo() {
+    const root = $("view-bingo");
+    if (!DATA) {
+      root.innerHTML = `<p class="muted">Memuat katalog…</p>`;
+      return;
+    }
+    const board = currentBoard();
+    root.innerHTML = `
+      <div class="panel">
+        <h2>Papan Bingo Novel</h2>
+        <p class="muted">Ketuk sel, pilih novel yang cocok, lalu centang selesai.</p>
+        <div class="board-pick mt8">
+          ${Object.entries(BINGO_BOARDS)
+            .map(([k, v]) => `<button class="${ui.bingoBoard === k ? "on" : ""}" data-board="${k}" type="button">${esc(v.name)}</button>`)
+            .join("")}
+          <button class="${ui.bingoBoard === "acak" ? "on" : ""}" data-board="acak" type="button">Papan Acak 5×5</button>
+        </div>
+        ${ui.bingoBoard === "acak" ? `<button class="btn ghost wide mt8" id="reshuffle" type="button">Acak ulang papan</button>` : ""}
+      </div>
+      <div class="bingo" id="bingoGrid">
+        ${board.cells
+          .map((cell, i) => {
+            const n = cellMatches(cell).length;
+            const done = !!S.bingo[bingoKey(ui.bingoBoard, i)];
+            return `<button class="${done ? "done" : ""}" data-cell="${i}" type="button">${esc(cell[0])}<small>${n}</small></button>`;
+          })
+          .join("")}
+      </div>
+      <button class="btn gold wide" id="dlBingo" type="button">Unduh Papan Bingo (PNG)</button>
+    `;
+    root.querySelectorAll("[data-board]").forEach((btn) => {
+      btn.onclick = () => {
+        ui.bingoBoard = btn.dataset.board;
+        if (ui.bingoBoard !== "acak") ui.bingoRand = null;
+        renderBingo();
+      };
+    });
+    if ($("reshuffle")) $("reshuffle").onclick = () => {
+      ui.bingoRand = null;
+      renderBingo();
+    };
+    root.querySelectorAll("[data-cell]").forEach((btn) => {
+      btn.onclick = () => openBingoCell(Number(btn.dataset.cell));
+    });
+    $("dlBingo").onclick = downloadBingo;
+  }
+  async function openBingoCell(i) {
+    const board = currentBoard();
+    const cell = board.cells[i];
+    const list = cellMatches(cell).slice(0, 30);
+    const card = $("sheetCard");
+    $("sheet").classList.add("on");
+    card.innerHTML = `<button class="mini" id="closeSheet" type="button">Tutup</button>
+      <h2>${esc(cell[0])}</h2>
+      <p class="muted">${list.length} novel cocok ditampilkan</p>
+      ${list.map((b) => cardHtml(b, `<button class="mini" data-pickbingo="${b.id}" type="button">Pilih</button>`)).join("")}`;
+    $("closeSheet").onclick = closeSheet;
+    card.querySelectorAll("[data-pickbingo]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        openNovel(Number(btn.dataset.pickbingo), { bingo: { board: ui.bingoBoard, cell: i } });
+      };
+    });
+  }
+  function downloadBingo() {
+    const board = currentBoard();
+    const c = document.createElement("canvas");
+    c.width = 1080;
+    c.height = 1280;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#f8fbff";
+    ctx.fillRect(0, 0, 1080, 1280);
+    ctx.fillStyle = "#1c2430";
+    ctx.font = "bold 48px sans-serif";
+    ctx.fillText("Bingo 52shuku", 60, 80);
+    ctx.font = "32px sans-serif";
+    ctx.fillText(board.name, 60, 130);
+    const size = 180;
+    const ox = 60;
+    const oy = 170;
+    board.cells.forEach((cell, i) => {
+      const r = Math.floor(i / 5);
+      const col = i % 5;
+      const x = ox + col * (size + 12);
+      const y = oy + r * (size + 12);
+      const done = !!S.bingo[bingoKey(ui.bingoBoard, i)];
+      ctx.fillStyle = done ? "#d8f8f2" : "#ffffff";
+      ctx.strokeStyle = done ? "#00bfa5" : "#cfe0f2";
+      ctx.lineWidth = 6;
+      roundRect(ctx, x, y, size, size, 18);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#1c2430";
+      ctx.font = "bold 22px sans-serif";
+      wrapText(ctx, cell[0], x + 14, y + 50, size - 28, 26);
+    });
+    const a = document.createElement("a");
+    a.href = c.toDataURL("image/png");
+    a.download = "papan-bingo-52shuku.png";
+    a.click();
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function wrapText(ctx, text, x, y, max, lh) {
+    const words = text.split(" ");
+    let line = "";
+    let yy = y;
+    words.forEach((w) => {
+      const test = line + w + " ";
+      if (ctx.measureText(test).width > max) {
+        ctx.fillText(line, x, yy);
+        line = w + " ";
+        yy += lh;
+      } else line = test;
+    });
+    ctx.fillText(line, x, yy);
+  }
+
+  function gachaPool() {
+    return filtered({
+      q: "",
+      pages: ui.gachaPages,
+      exclude: ui.gachaExclude,
+      section: "",
+      shelf: ui.gachaShelf,
+      sort: "populer",
+      keys: ui.gachaKeys,
+    });
+  }
+  function renderGacha() {
+    const root = $("view-gacha");
+    if (!DATA) {
+      root.innerHTML = `<p class="muted">Memuat katalog…</p>`;
+      return;
+    }
+    if (ui.albumTab) {
+      const cards = S.album
+        .map((id) => book(id))
+        .filter(Boolean)
+        .filter((b) => !ui.albumRar || rarity(b) === ui.albumRar);
+      root.innerHTML = `
+        <div class="panel">
+          <h2>Album Koleksi Kartu</h2>
+          <div class="chips">
+            <button class="chip ${!ui.albumRar ? "on" : ""}" data-rar="" type="button">Semua</button>
+            <button class="chip ${ui.albumRar === "ssr" ? "on" : ""}" data-rar="ssr" type="button">SSR</button>
+            <button class="chip ${ui.albumRar === "sr" ? "on" : ""}" data-rar="sr" type="button">SR</button>
+            <button class="chip ${ui.albumRar === "r" ? "on" : ""}" data-rar="r" type="button">R</button>
+          </div>
+          <button class="btn ghost wide mt8" id="backGacha" type="button">Kembali ke Gacha</button>
+        </div>
+        <div class="album">${cards.map((b) => `<button data-open="${b.id}" type="button"><span class="tag">${rarity(b).toUpperCase()}</span><br>${esc(b.title)}</button>`).join("") || `<p class="muted">Belum ada kartu.</p>`}</div>
+      `;
+      $("backGacha").onclick = () => {
+        ui.albumTab = false;
+        renderGacha();
+      };
+      root.querySelectorAll("[data-rar]").forEach((btn) => {
+        btn.onclick = () => {
+          ui.albumRar = btn.dataset.rar;
+          renderGacha();
+        };
+      });
+      return;
+    }
+    const pool = gachaPool();
+    root.innerHTML = `
+      <div class="panel">
+        <h2>Gacha Kartu Novel</h2>
+        <div class="row2">
+          <select id="gShelf"><option value="">Semua rak</option>${DATA.shelves.map((s, i) => `<option value="${i}" ${String(ui.gachaShelf) === String(i) ? "selected" : ""}>${esc(s[0])}</option>`).join("")}</select>
+          <select id="gPages">
+            <option value="">Semua halaman</option>
+            ${["1-100", "101-200", "201-300", "301+"].map((p) => `<option ${ui.gachaPages === p ? "selected" : ""}>${p}</option>`).join("")}
+          </select>
+        </div>
+        <input class="exclude mt8" id="gEx" placeholder="Tanpa tag/kata" value="${esc(ui.gachaExclude)}">
+        <label class="quest-item mt8"><span>Mode Blind Date</span><input id="blind" type="checkbox" ${ui.blind ? "checked" : ""}></label>
+        <p class="muted">${pool.length.toLocaleString("id-ID")} novel di kolam tarikan${ui.gachaKeys ? " · tema aktif" : ""}</p>
+        ${ui.gachaKeys ? `<button class="btn ghost wide" id="clearGachaTheme" type="button">Hapus tema</button>` : ""}
+        <button class="btn violet wide" id="pullBtn" type="button">Tarik Kartu</button>
+        <button class="btn ghost wide mt8" id="albumBtn" type="button">Album Koleksi (${S.album.length})</button>
+      </div>
+      <div class="gacha-stage" id="gachaStage"><p class="muted">Tekan Tarik Kartu.</p></div>
+    `;
+    $("gShelf").onchange = (e) => {
+      ui.gachaShelf = e.target.value;
+      renderGacha();
+    };
+    $("gPages").onchange = (e) => {
+      ui.gachaPages = e.target.value;
+      renderGacha();
+    };
+    $("gEx").onchange = (e) => {
+      ui.gachaExclude = e.target.value;
+      renderGacha();
+    };
+    $("blind").onchange = (e) => {
+      ui.blind = e.target.checked;
+    };
+    $("albumBtn").onclick = () => {
+      ui.albumTab = true;
+      renderGacha();
+    };
+    if ($("clearGachaTheme")) $("clearGachaTheme").onclick = () => {
+      ui.gachaKeys = null;
+      renderGacha();
+    };
+    $("pullBtn").onclick = pullGacha;
+  }
+  async function pullGacha() {
+    const pool = gachaPool();
+    if (!pool.length) return toast("Kolam kosong, longgarkan saringan");
+    const stage = $("gachaStage");
+    stage.innerHTML = `<div class="gcard flip"><p class="muted">Mengocok kartu…</p></div>`;
+    await new Promise((r) => setTimeout(r, 420));
+    const b = pick(pool);
+    const rar = rarity(b);
+    if (!S.album.includes(b.id)) S.album.push(b.id);
+    S.stats.gacha += 1;
+    bumpQuest("gacha1");
+    if (rar === "ssr") unlock("ssr");
+    if (S.album.length >= 10) unlock("gacha10");
+    addXp(rar === "ssr" ? 20 : rar === "sr" ? 12 : 8, "Gacha " + rar.toUpperCase());
+    save();
+    const hidden = ui.blind;
+    stage.innerHTML = `<div class="gcard ${rar} flip" id="gcardNow">
+      <span class="rar">${rar.toUpperCase()}</span>
+      <h3 class="ttl mt8">${hidden ? "Kartu Misteri" : esc(b.title)}</h3>
+      <p class="meta">${hidden ? "Judul disembunyikan" : esc(b.author) + " · " + b.pages + " hal"}</p>
+      <div class="tags">${b.tags.slice(0, 3).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
+      <p class="teaser">${esc(teaser(b.id))}</p>
+      ${hidden ? `<button class="btn gold wide mt8" id="flipBtn" type="button">Balik Kartu</button>` : `<button class="btn mint wide mt8" data-open="${b.id}" type="button">Buka sinopsis</button>`}
+    </div>`;
+    const albumBtn = $("albumBtn");
+    if (albumBtn) albumBtn.textContent = `Album Koleksi (${S.album.length})`;
+    if (hidden) {
+      $("flipBtn").onclick = async () => {
+        const syn = await synopsis(b.id);
+        $("gcardNow").innerHTML = `<span class="rar">${rar.toUpperCase()}</span>
+          <h3 class="ttl mt8">${esc(b.title)}</h3>
+          <p class="meta">${esc(b.author)} · ${b.pages} hal</p>
+          <div class="syn">${esc(syn)}</div>
+          <a class="btn mint wide" style="display:grid;place-items:center;text-decoration:none" href="${esc(urlOf(b))}" target="_blank" rel="noopener">Baca di 52shuku</a>`;
+      };
+    }
+  }
+
+  function renderArcade() {
+    const root = $("view-arcade");
+    if (!DATA) {
+      root.innerHTML = `<p class="muted">Memuat katalog…</p>`;
+      return;
+    }
+    if (!ui.arcade) {
+      root.innerHTML = `<div class="arcade-grid">
+        <button class="c1" style="background:#ff5c7c;box-shadow:0 4px 0 #d93d5d" data-arcade="vs" type="button">Pilih Mana?<small>Turnamen 16 novel sampai juara</small></button>
+        <button style="background:#38bdf8;box-shadow:0 4px 0 #1d9ad4" data-arcade="wheel" type="button">Roda Putar Tema<small>12 tema, langsung dapat daftar novel</small></button>
+        <button style="background:#8b5cf6;box-shadow:0 4px 0 #6d3ee0" data-arcade="alchemy" type="button">Racik Novel<small>Campur 2–3 trope</small></button>
+        <button style="background:#00bfa5;box-shadow:0 4px 0 #009688" data-arcade="map" type="button">Peta Petualangan Baca<small>10 stage dari pendek ke epik</small></button>
+        <button style="background:#ffb800;color:#5a3d00;box-shadow:0 4px 0 #d49600" data-arcade="guess" type="button">Tebak Genre<small>Cuplikan sinopsis, 4 pilihan</small></button>
+        <button style="background:#ff8a3d;box-shadow:0 4px 0 #d86a22" data-arcade="gem" type="button">Peti Hidden Gem<small>Novel yang jarang dilirik</small></button>
+        <button style="background:#ff5c7c;box-shadow:0 4px 0 #d93d5d" data-arcade="fortune" type="button">Kapsul Buku Keberuntungan<small>Satu kapsul per hari, plus ekstra</small></button>
+      </div>`;
+      return;
+    }
+    const back = `<button class="mini" id="arcadeBack" type="button">Kembali ke Arcade</button>`;
+    if (ui.arcade === "vs") return renderVs(root, back);
+    if (ui.arcade === "wheel") return renderWheel(root, back);
+    if (ui.arcade === "alchemy") return renderAlchemy(root, back);
+    if (ui.arcade === "map") return renderMap(root, back);
+    if (ui.arcade === "guess") return renderGuess(root, back);
+    if (ui.arcade === "gem") return renderGem(root, back);
+    if (ui.arcade === "fortune") return renderFortune(root, back);
+  }
+
+  let VS = null;
+  function startVs() {
+    let pool = BOOKS;
+    if (ui.vsTheme) pool = BOOKS.filter((b) => hay(b).includes(ui.vsTheme));
+    if (pool.length < 16) pool = BOOKS;
+    VS = { round: shuffle(pool).slice(0, 16), next: [], i: 0, champ: null };
+  }
+  function renderVs(root, back) {
+    if (!VS) {
+      root.innerHTML = `${back}<div class="panel"><h2>Turnamen Pilih Mana?</h2>
+        <select id="vsTheme"><option value="">Semua tema</option>${DATA.genres.slice(0, 20).map((g) => `<option value="${esc(g.toLowerCase())}">${esc(g)}</option>`).join("")}</select>
+        <button class="btn coral wide mt8" id="vsStart" type="button">Mulai 16 novel</button></div>`;
+      $("arcadeBack").onclick = () => {
+        ui.arcade = "";
+        renderArcade();
+      };
+      $("vsStart").onclick = () => {
+        ui.vsTheme = $("vsTheme").value;
+        startVs();
+        renderArcade();
+      };
+      $("vsStart").classList.add("btn");
+      $("vsStart").style.background = "#ff5c7c";
+      return;
+    }
+    if (VS.champ) {
+      const b = VS.champ;
+      root.innerHTML = `${back}<div class="panel center"><h2>Juara</h2>${cardHtml(b)}
+        <button class="btn gold wide" id="vsAgain" type="button">Main lagi</button></div>`;
+      $("arcadeBack").onclick = () => {
+        ui.arcade = "";
+        VS = null;
+        renderArcade();
+      };
+      $("vsAgain").onclick = () => {
+        VS = null;
+        renderArcade();
+      };
+      return;
+    }
+    const a = VS.round[VS.i];
+    const b = VS.round[VS.i + 1];
+    const left = VS.round.length / 2 - VS.i / 2;
+    root.innerHTML = `${back}<p class="muted">Sisa duel babak ini: ${left}</p>
+      <div class="vs">${cardHtml(a)} ${cardHtml(b)}</div>
+      <div class="row2 mt8">
+        <button class="btn" id="pickA" type="button">Pilih kiri</button>
+        <button class="btn sky" id="pickB" type="button">Pilih kanan</button>
+      </div>`;
+    $("arcadeBack").onclick = () => {
+      ui.arcade = "";
+      renderArcade();
+    };
+    const choose = (winner) => {
+      VS.next.push(winner);
+      VS.i += 2;
+      if (VS.i >= VS.round.length) {
+        if (VS.next.length === 1) {
+          VS.champ = VS.next[0];
+          unlock("juara");
+          addXp(40, "Juara turnamen");
+        } else {
+          VS.round = VS.next;
+          VS.next = [];
+          VS.i = 0;
+        }
+      }
+      renderArcade();
+    };
+    $("pickA").onclick = () => choose(a);
+    $("pickB").onclick = () => choose(b);
+  }
+
+  function renderWheel(root, back) {
+    root.innerHTML = `${back}<div class="panel center"><h2>Roda Putar Tema</h2>
+      <div class="wheel-wrap"><canvas id="wheel" width="280" height="280"></canvas></div>
+      <button class="btn sky wide mt8" id="spinBtn" type="button">Putar</button>
+      <div id="wheelOut" class="mt8"></div></div>`;
+    $("arcadeBack").onclick = () => {
+      ui.arcade = "";
+      renderArcade();
+    };
+    drawWheel(ui.wheelAngle);
+    $("spinBtn").onclick = spinWheel;
+  }
+  function drawWheel(angle) {
+    const c = $("wheel");
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    const cx = 140, cy = 140, r = 128;
+    ctx.clearRect(0, 0, 280, 280);
+    const colors = ["#ff5c7c", "#ffb800", "#00bfa5", "#38bdf8", "#8b5cf6", "#ff8a3d"];
+    WHEEL.forEach((w, i) => {
+      const a0 = angle + (i * Math.PI * 2) / 12;
+      const a1 = angle + ((i + 1) * Math.PI * 2) / 12;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, a0, a1);
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.fill();
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((a0 + a1) / 2);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 11px sans-serif";
+      ctx.fillText(w[0], 46, 4);
+      ctx.restore();
+    });
+    ctx.fillStyle = "#1c2430";
+    ctx.beginPath();
+    ctx.moveTo(140, 8);
+    ctx.lineTo(132, 24);
+    ctx.lineTo(148, 24);
+    ctx.fill();
+  }
+  function spinWheel() {
+    if (ui.wheelSpinning) return;
+    ui.wheelSpinning = true;
+    const extra = Math.PI * 6 + Math.random() * Math.PI * 2;
+    const start = ui.wheelAngle;
+    const t0 = performance.now();
+    const dur = 1800;
+    (function frame(now) {
+      const t = Math.min(1, (now - t0) / dur);
+      const ease = 1 - Math.pow(1 - t, 3);
+      ui.wheelAngle = start + extra * ease;
+      drawWheel(ui.wheelAngle);
+      if (t < 1) requestAnimationFrame(frame);
+      else {
+        ui.wheelSpinning = false;
+        const norm = ((-ui.wheelAngle - Math.PI / 2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        const idx = Math.floor((norm / (Math.PI * 2)) * 12) % 12;
+        showWheel(idx);
+      }
+    })(t0);
+  }
+  function showWheel(idx) {
+    const [name, keys] = WHEEL[idx];
+    const list = BOOKS.filter((b) => matchKeys(b, keys)).slice(0, 8);
+    unlock("roda");
+    bumpQuest("wheel1");
+    S.stats.wheel += 1;
+    addXp(10, "Roda tema");
+    $("wheelOut").innerHTML = `<h2>${esc(name)}</h2>
+      <div class="row2"><button class="btn violet" id="toGacha" type="button">Ke Gacha</button>
+      <button class="btn mint" id="toList" type="button">Ke Pustaka</button></div>
+      ${list.map((b) => cardHtml(b)).join("")}`;
+    $("toGacha").onclick = () => {
+      ui.gachaShelf = "";
+      ui.gachaKeys = keys;
+      go("gacha");
+    };
+    $("toList").onclick = () => {
+      ui.q = name;
+      ui.shown = PAGE;
+      go("beranda");
+    };
+  }
+
+  const INGS = ["Kultivasi / Xianxia", "Dunia Hiburan", "CEO / Dunia Kerja", "Kampus", "Transmigrasi", "Masuk ke Novel", "Terlahir Kembali", "Istana", "Kuno / Kerajaan", "Sistem", "ABO", "Kiamat", "Manis", "Angst", "Menyamar Jadi Laki-Laki", "Pernikahan Kontrak"];
+  function renderAlchemy(root, back) {
+    root.innerHTML = `${back}<div class="panel"><h2>Racik Novel</h2>
+      <p class="muted">Pilih 2 atau 3 bahan trope, lalu racik.</p>
+      <div class="ings mt8">${INGS.map((t) => `<button class="chip ${ui.alchemy.includes(t) ? "on" : ""}" data-ing="${esc(t)}" type="button">${esc(t)}</button>`).join("")}</div>
+      <button class="btn violet wide mt8" id="brewBtn" type="button">Racik!</button>
+      <div id="brewOut" class="mt8"></div></div>`;
+    $("arcadeBack").onclick = () => {
+      ui.arcade = "";
+      renderArcade();
+    };
+    root.querySelectorAll("[data-ing]").forEach((btn) => {
+      btn.onclick = () => {
+        const t = btn.dataset.ing;
+        if (ui.alchemy.includes(t)) ui.alchemy = ui.alchemy.filter((x) => x !== t);
+        else if (ui.alchemy.length < 3) ui.alchemy.push(t);
+        renderArcade();
+      };
+    });
+    $("brewBtn").onclick = brew;
+  }
+  function brew() {
+    if (ui.alchemy.length < 2) return toast("Pilih minimal 2 bahan");
+    const keys = ui.alchemy.map((t) => t.toLowerCase());
+    let list = BOOKS.filter((b) => keys.every((k) => hay(b).includes(k.split(" ")[0]) || hay(b).includes(k)));
+    let note = `${list.length} novel memuat semua bahan.`;
+    if (list.length < 4) {
+      list = BOOKS.filter((b) => keys.filter((k) => hay(b).includes(k.split(" / ")[0].toLowerCase()) || hay(b).includes(k)).length >= 2);
+      note = "Kombinasi ketat sepi, ini yang paling dekat.";
+    }
+    unlock("racik");
+    addXp(12, "Racik novel");
+    $("brewOut").innerHTML = `<p class="muted">${esc(note)}</p>` + list.slice(0, 10).map((b) => cardHtml(b)).join("");
+  }
+
+  const STAGES = [
+    [1, "Pemanasan", 1, 99],
+    [2, "Langkah Ringan", 100, 130],
+    [3, "Mulai Panjang", 131, 160],
+    [4, "Napas Sedang", 161, 190],
+    [5, "Setengah Jalan", 191, 220],
+    [6, "Rak Tebal", 221, 260],
+    [7, "Hampir Epik", 261, 300],
+    [8, "Lembaran Berat", 301, 350],
+    [9, "Menjelang Boss", 351, 399],
+    [10, "Boss Novel Epik", 400, 9999],
+  ];
+  function renderMap(root, back) {
+    root.innerHTML = `${back}<div class="panel"><h2>Peta Petualangan Baca</h2><p class="muted">Selesaikan 1 novel di stage untuk membuka berikutnya.</p></div>
+      <div class="map">${STAGES.map((st) => {
+        const locked = st[0] > S.map;
+        const done = !!S.mapDone[st[0]];
+        return `<div class="stage ${locked ? "lock" : ""} ${done ? "done" : ""}">
+          <div class="dot">${done ? "★" : st[0]}</div>
+          <div class="body"><b>Stage ${st[0]}: ${esc(st[1])}</b>
+          <p class="muted">${st[2]}–${st[3] > 9000 ? "400+" : st[3]} hal</p>
+          ${locked ? `<span class="muted">Terkunci</span>` : `<button class="mini" data-stage="${st[0]}" type="button">Buka novel</button>`}</div>
+        </div>`;
+      }).join("")}</div>`;
+    $("arcadeBack").onclick = () => {
+      ui.arcade = "";
+      renderArcade();
+    };
+    root.querySelectorAll("[data-stage]").forEach((btn) => {
+      btn.onclick = () => openStage(Number(btn.dataset.stage));
+    });
+  }
+  function openStage(n) {
+    const st = STAGES[n - 1];
+    const list = BOOKS.filter((b) => b.pages >= st[2] && b.pages <= st[3]).slice(0, 12);
+    $("sheet").classList.add("on");
+    $("sheetCard").innerHTML = `<button class="mini" id="closeSheet" type="button">Tutup</button>
+      <h2>Stage ${n}: ${esc(st[1])}</h2>
+      ${list.map((b) => cardHtml(b, `<button class="mini" data-cleared="${n}" data-book="${b.id}" type="button">Tandai stage</button>`)).join("")}`;
+    $("closeSheet").onclick = closeSheet;
+    $("sheetCard").querySelectorAll("[data-cleared]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const stage = Number(btn.dataset.cleared);
+        S.mapDone[stage] = Number(btn.dataset.book);
+        if (S.map === stage && stage < 10) S.map = stage + 1;
+        unlock("peta");
+        addXp(18, "Stage " + stage);
+        closeSheet();
+        renderArcade();
+      };
+    });
+  }
+
+  function renderGuess(root, back) {
+    if (!ui.guess) {
+      root.innerHTML = `${back}<div class="panel"><h2>Tebak Genre</h2><p class="muted">Menyiapkan cuplikan…</p></div>`;
+      $("arcadeBack").onclick = () => {
+        ui.arcade = "";
+        renderArcade();
+      };
+      newGuess();
+      return;
+    }
+    const g = ui.guess;
+    root.innerHTML = `${back}<div class="panel"><h2>Tebak Genre</h2>
+      <p class="syn">${esc(g.snip)}</p>
+      <div class="stack">${g.opts.map((o) => `<button class="btn ghost" data-guess="${esc(o)}" type="button">${esc(o)}</button>`).join("")}</div>
+      <div id="guessOut" class="mt8"></div></div>`;
+    $("arcadeBack").onclick = () => {
+      ui.arcade = "";
+      renderArcade();
+    };
+    root.querySelectorAll("[data-guess]").forEach((btn) => {
+      btn.onclick = () => answerGuess(btn.dataset.guess);
+    });
+  }
+  async function newGuess() {
+    const b = pick(BOOKS);
+    const syn = await synopsis(b.id);
+    const snip = syn.replace(/\s+/g, " ").slice(80, 260) + "…";
+    const opts = shuffle([b.genre, ...shuffle(DATA.genres.filter((g) => g !== b.genre)).slice(0, 3)]);
+    ui.guess = { id: b.id, snip, opts, answer: b.genre };
+    if (ui.arcade === "guess") renderArcade();
+  }
+  async function answerGuess(val) {
+    const g = ui.guess;
+    const ok = val === g.answer;
+    bumpQuest("guess1");
+    if (ok) {
+      S.guessOk += 1;
+      addXp(15, "Tebakan benar");
+      if (S.guessOk >= 3) unlock("tebak");
+    } else toast("Belum tepat");
+    const b = book(g.id);
+    $("guessOut").innerHTML = `<p><b>${ok ? "Benar" : "Kurang tepat"}.</b> Genre: ${esc(g.answer)}</p>${cardHtml(b)}
+      <button class="btn sky wide" id="guessAgain" type="button">Soal berikutnya</button>`;
+    $("guessAgain").onclick = () => {
+      ui.guess = null;
+      newGuess();
+    };
+  }
+
+  function renderGem(root, back) {
+    root.innerHTML = `${back}<div class="panel center"><h2>Peti Hidden Gem</h2>
+      <div class="chest" id="chest"></div>
+      <button class="btn gold wide" id="openChest" type="button">Buka Peti</button>
+      <div id="gemOut" class="mt8"></div></div>`;
+    $("arcadeBack").onclick = () => {
+      ui.arcade = "";
+      renderArcade();
+    };
+    $("openChest").onclick = openChest;
+  }
+  async function openChest() {
+    $("chest").classList.add("open");
+    const rareTags = DATA.tags
+      .map((t, i) => [t, BOOKS.filter((b) => b.tags.includes(t)).length])
+      .filter((x) => x[1] > 0 && x[1] <= 40)
+      .map((x) => x[0]);
+    let pool = BOOKS.filter((b) => b.likes < 900 || b.tags.some((t) => rareTags.includes(t)));
+    if (!pool.length) pool = BOOKS.filter((b) => b.likes < 1500);
+    const b = pick(pool);
+    const syn = await synopsis(b.id);
+    unlock("peti");
+    bumpQuest("gem1");
+    S.stats.gem += 1;
+    addXp(12, "Hidden gem");
+    $("gemOut").innerHTML = `${cardHtml(b)}<div class="syn">${esc(syn)}</div>
+      <a class="btn mint wide" style="display:grid;place-items:center;text-decoration:none" href="${esc(urlOf(b))}" target="_blank" rel="noopener">Baca di 52shuku</a>`;
+  }
+
+  function renderFortune(root, back) {
+    ensureFortune(false);
+    const b = S.fortuneId != null ? book(S.fortuneId) : null;
+    root.innerHTML = `${back}<div class="panel center"><h2>Kapsul Buku Keberuntungan</h2>
+      <div class="capsule"></div>
+      <p>${esc(S.fortuneMsg)}</p>
+      <div id="fortuneBook">${b ? cardHtml(b) : ""}</div>
+      <button class="btn coral wide mt8" id="crackMore" type="button">Pecah kapsul lagi</button></div>`;
+    $("arcadeBack").onclick = () => {
+      ui.arcade = "";
+      renderArcade();
+    };
+    $("crackMore").onclick = () => {
+      ensureFortune(true);
+      renderArcade();
+    };
+    if (b) synopsis(b.id).then((syn) => {
+      const box = $("fortuneBook");
+      if (box) box.innerHTML = cardHtml(b) + `<div class="syn">${esc(syn)}</div>`;
+    });
+  }
+  function ensureFortune(force) {
+    const day = today();
+    if (!force && S.fortuneDay === day && S.fortuneId != null) return;
+    const rand = rng(seed("fortune-" + day + (force ? "-" + Date.now() : "")));
+    const b = BOOKS[Math.floor(rand() * BOOKS.length)];
+    S.fortuneDay = day;
+    S.fortuneId = b.id;
+    S.fortuneMsg = FORTUNES[Math.floor(rand() * FORTUNES.length)];
+    unlock("kapsul");
+    save();
+  }
+
+  function renderProfil() {
+    const root = $("view-profil");
+    const info = levelInfo(S.xp);
+    const want = S.want.map((id) => book(id)).filter(Boolean);
+    const read = S.read.map((id) => book(id)).filter(Boolean);
+    root.innerHTML = `
+      <div class="panel">
+        <h2>Kartu Pembaca</h2>
+        <p><b>Lv. ${info.lv} ${esc(info.name)}</b> · ${S.xp} XP</p>
+        <p class="muted">${S.read.length} sudah dibaca · ${S.want.length} ingin dibaca · ${S.album.length} kartu</p>
+        <button class="btn gold wide mt8" id="dlProfil" type="button">Unduh Kartu Profil (PNG)</button>
+      </div>
+      ${questHtml()}
+      <div class="panel"><h2>Lencana</h2>
+        <div class="tags">${BADGES.map((b) => `<span class="tag" style="${S.badges.includes(b[0]) ? "" : "opacity:.4"}">${esc(b[1])}</span>`).join("")}</div>
+      </div>
+      <div class="panel"><h2>Ingin Dibaca</h2>${want.slice(0, 12).map((b) => cardHtml(b)).join("") || `<p class="muted">Rak masih kosong.</p>`}</div>
+      <div class="panel"><h2>Sudah Dibaca</h2>${read.slice(0, 12).map((b) => cardHtml(b)).join("") || `<p class="muted">Belum ada yang ditandai.</p>`}</div>
+    `;
+    $("dlProfil").onclick = downloadProfil;
+  }
+  function downloadProfil() {
+    const info = levelInfo(S.xp);
+    const c = document.createElement("canvas");
+    c.width = 900;
+    c.height = 1200;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#f8fbff";
+    ctx.fillRect(0, 0, 900, 1200);
+    ctx.fillStyle = "#ff5c7c";
+    ctx.fillRect(0, 0, 900, 180);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 48px sans-serif";
+    ctx.fillText("Kartu Pembaca 52shuku", 48, 90);
+    ctx.font = "28px sans-serif";
+    ctx.fillText(`Lv. ${info.lv} ${info.name}`, 48, 140);
+    ctx.fillStyle = "#1c2430";
+    ctx.font = "bold 32px sans-serif";
+    ctx.fillText(`${S.xp} XP`, 48, 250);
+    ctx.fillText(`${S.read.length} sudah dibaca`, 48, 310);
+    ctx.fillText(`${S.want.length} ingin dibaca`, 48, 370);
+    ctx.fillText(`${S.album.length} kartu gacha`, 48, 430);
+    ctx.fillText(`${S.badges.length} lencana`, 48, 490);
+    ctx.font = "24px sans-serif";
+    BADGES.filter((b) => S.badges.includes(b[0])).slice(0, 10).forEach((b, i) => {
+      ctx.fillText("★ " + b[1], 48, 560 + i * 40);
+    });
+    const a = document.createElement("a");
+    a.href = c.toDataURL("image/png");
+    a.download = "kartu-profil-52shuku.png";
+    a.click();
+  }
+
+  function go(view) {
+    ui.view = view;
+    document.querySelectorAll(".view").forEach((el) => el.classList.toggle("on", el.dataset.view === view));
+    document.querySelectorAll(".nav button").forEach((btn) => btn.classList.toggle("on", btn.dataset.go === view));
+    if (view === "beranda") renderBeranda();
+    if (view === "bingo") renderBingo();
+    if (view === "gacha") renderGacha();
+    if (view === "arcade") renderArcade();
+    if (view === "profil") renderProfil();
+    window.scrollTo(0, 0);
+  }
+
+  function claimQuest(id) {
+    const q = QUEST_POOL.find((x) => x[0] === id);
+    const need = id === "open3" ? 3 : 1;
+    if ((S.questProg[id] || 0) < need || S.claimed.includes(id)) return;
+    S.claimed.push(id);
+    addXp(q[2], "Misi harian");
+    if (S.claimed.length >= 3) unlock("misi");
+    save();
+    go(ui.view);
+  }
+
+  document.addEventListener("click", (e) => {
+    const goBtn = e.target.closest("[data-go]");
+    if (goBtn) {
+      ui.arcade = "";
+      go(goBtn.dataset.go);
+      return;
+    }
+    const arc = e.target.closest("[data-arcade]");
+    if (arc) {
+      ui.arcade = arc.dataset.arcade;
+      go("arcade");
+      return;
+    }
+    const want = e.target.closest("[data-want]");
+    if (want) {
+      e.stopPropagation();
+      toggleWant(Number(want.dataset.want));
+      go(ui.view);
+      return;
+    }
+    const read = e.target.closest("[data-read]");
+    if (read) {
+      e.stopPropagation();
+      toggleRead(Number(read.dataset.read));
+      go(ui.view);
+      return;
+    }
+    const claim = e.target.closest("[data-claim]");
+    if (claim) {
+      claimQuest(claim.dataset.claim);
+      return;
+    }
+    const open = e.target.closest("[data-open]");
+    if (open && !e.target.closest("button")) {
+      openNovel(Number(open.dataset.open));
+      return;
+    }
+    if (open && e.target.closest("[data-open]") && e.target.matches("[data-open], .ttl, .teaser, .meta, .card")) {
+      openNovel(Number(open.dataset.open));
+    }
+  });
+  $("sheet").addEventListener("click", (e) => {
+    if (e.target.id === "sheet") closeSheet();
+  });
+  $("badgeBtn").onclick = () => go("profil");
+
+  async function boot() {
+    paintHud();
+    ensureQuests();
+    try {
+      await loadHome();
+      renderBeranda();
+      await loadIndex();
+      renderBeranda();
+    } catch (err) {
+      $("view-beranda").innerHTML = `<p>Katalog gagal dimuat. Coba muat ulang.</p>`;
+      console.error(err);
+    }
+  }
+  boot();
+})();
