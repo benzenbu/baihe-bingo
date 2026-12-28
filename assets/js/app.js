@@ -1471,8 +1471,23 @@
     renderArcade();
   }
 
+  let VISUAL_STOP = [];
+  function stopVisual() {
+    VISUAL_STOP.forEach((fn) => {
+      try {
+        fn();
+      } catch {
+        /* ignore */
+      }
+    });
+    VISUAL_STOP = [];
+  }
+  function onVisualStop(fn) {
+    VISUAL_STOP.push(fn);
+  }
   function bindArcadeBack() {
     $("arcadeBack").onclick = () => {
+      stopVisual();
       ui.arcade = "";
       renderArcade();
     };
@@ -2542,6 +2557,753 @@
     });
   }
 
+  function capsuleTier(b) {
+    if (!b) return "teal";
+    if (b.likes >= 17500) return "gold";
+    if (b.likes >= 7000) return "coral";
+    return "teal";
+  }
+  function tierLabel(tier) {
+    if (tier === "gold") return "Emas · Super populer";
+    if (tier === "coral") return "Coral · Populer";
+    return "Teal · Hidden gem";
+  }
+  function pickByTier(tier) {
+    let pool = BOOKS.filter((b) => capsuleTier(b) === tier);
+    if (!pool.length) pool = BOOKS;
+    return pick(pool);
+  }
+  function booksMatching(keys, n) {
+    const need = (keys || []).map((k) => String(k || "").toLowerCase()).filter(Boolean);
+    const scored = BOOKS.map((b) => {
+      const h = hay(b);
+      let s = 0;
+      need.forEach((k) => {
+        if (h.includes(k)) s += 1;
+      });
+      return { b, s };
+    }).sort((a, c) => c.s - a.s || c.b.likes - a.b.likes);
+    const hits = scored.filter((x) => x.s > 0);
+    return (hits.length ? hits : scored).slice(0, n).map((x) => x.b);
+  }
+  function prizeCard(b, note) {
+    if (!b) return "";
+    const tier = capsuleTier(b);
+    const want = S.want.includes(b.id);
+    return `<article class="prize-card tier-${tier}" data-open="${b.id}">
+      <span class="prize-tier">${tierLabel(tier)}</span>
+      <h3>${esc(b.title)}</h3>
+      <p class="muted">${esc(b.author)} · ${b.pages} hal · ♥ ${fmtLikes(b.likes)}</p>
+      ${note ? `<p class="prize-note">${esc(note)}</p>` : ""}
+      <div class="tags">${tagPills(b)}</div>
+      <div class="acts">
+        <button class="mini" data-open="${b.id}" type="button">Sinopsis</button>
+        <button class="mini want ${want ? "on-want" : ""}" data-want="${b.id}" type="button">♥ Simpan</button>
+      </div>
+    </article>`;
+  }
+  function visualBanner(title, sub) {
+    return `<div class="game-banner visual-banner"><span class="banner-ico">★</span><div><h2>${title}</h2><p>${sub}</p></div></div>`;
+  }
+
+  let CLAW = null;
+  function bootClaw() {
+    const tiers = ["gold", "coral", "teal", "coral", "gold", "teal", "coral", "teal", "gold", "coral", "teal", "coral"];
+    CLAW = {
+      pos: 1,
+      busy: false,
+      phase: "idle",
+      caps: shuffle(tiers).map((tier, i) => ({ id: i, tier, gone: false })),
+      prize: null,
+    };
+  }
+  function renderClaw(root, back) {
+    if (!CLAW) bootClaw();
+    const left = 14 + CLAW.pos * 24;
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Mesin Capit Novel", "Geser capit, lalu tekan Capit!")}
+      <div class="claw-cab" id="clawCab">
+        <div class="claw-glass">
+          <div class="claw-rail">
+            <div class="claw-rig ${CLAW.phase}" id="clawRig" style="left:${left}%">
+              <i class="claw-cable"></i>
+              <b class="claw-hand"></b>
+              ${CLAW.phase === "lift" || CLAW.phase === "open" ? `<span class="claw-held tier-${(CLAW.prize && capsuleTier(CLAW.prize)) || "teal"}"></span>` : ""}
+            </div>
+          </div>
+          <div class="claw-pit">${CLAW.caps
+            .map((c, i) => `<button class="capsule tier-${c.tier} ${c.gone ? "gone" : ""}" data-claw-pos="${i % 4}" type="button" aria-label="Kapsul ${c.tier}"></button>`)
+            .join("")}</div>
+        </div>
+        <div class="claw-controls">
+          <button class="btn ghost" id="clawLeft" type="button">◀ Kiri</button>
+          <button class="btn gold" id="clawDrop" type="button">Capit!</button>
+          <button class="btn ghost" id="clawRight" type="button">Kanan ▶</button>
+        </div>
+      </div>
+      <div id="clawPrize">${CLAW.prize && CLAW.phase === "open" ? prizeCard(CLAW.prize, "Kapsul terbuka!") : `<p class="muted">Warna kapsul: emas super populer, coral populer, teal hidden gem.</p>`}</div>
+    </div>`;
+    bindArcadeBack();
+    $("clawLeft").onclick = () => {
+      if (CLAW.busy) return;
+      CLAW.pos = Math.max(0, CLAW.pos - 1);
+      renderArcade();
+    };
+    $("clawRight").onclick = () => {
+      if (CLAW.busy) return;
+      CLAW.pos = Math.min(3, CLAW.pos + 1);
+      renderArcade();
+    };
+    root.querySelectorAll("[data-claw-pos]").forEach((btn) => {
+      btn.onclick = () => {
+        if (CLAW.busy) return;
+        CLAW.pos = Number(btn.dataset.clawPos);
+        renderArcade();
+      };
+    });
+    $("clawDrop").onclick = () => {
+      if (CLAW.busy) return;
+      const lane = CLAW.caps.filter((c, i) => !c.gone && i % 4 === CLAW.pos);
+      const cap = lane[0] || CLAW.caps.find((c) => !c.gone) || { tier: "teal", id: -1 };
+      if (cap.id >= 0) cap.gone = true;
+      CLAW.busy = true;
+      CLAW.phase = "drop";
+      CLAW.prize = pickByTier(cap.tier);
+      renderArcade();
+      const t1 = setTimeout(() => {
+        CLAW.phase = "lift";
+        renderArcade();
+      }, 520);
+      const t2 = setTimeout(() => {
+        CLAW.phase = "open";
+        CLAW.busy = false;
+        addXp(8, "Capit novel");
+        if (CLAW.caps.every((c) => c.gone)) bootClawKeepPrize();
+        renderArcade();
+      }, 1100);
+      onVisualStop(() => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+      });
+    };
+  }
+  function bootClawKeepPrize() {
+    const prize = CLAW.prize;
+    bootClaw();
+    CLAW.prize = prize;
+    CLAW.phase = "open";
+  }
+
+  let SCRATCH = null;
+  function bootScratch() {
+    SCRATCH = { book: pick(BOOKS), revealed: false, awarded: false };
+  }
+  function renderScratch(root, back) {
+    if (!SCRATCH) bootScratch();
+    const b = SCRATCH.book;
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Kartu Gosok Kejutan", "Gosok lapisan emas sampai novel muncul")}
+      <div class="scratch-wrap">
+        <div class="scratch-under">${SCRATCH.revealed ? prizeCard(b) : `<div class="scratch-placeholder">Hadiah novel 52shuku</div>`}</div>
+        <canvas id="scratchCanvas" width="366" height="210" ${SCRATCH.revealed ? "hidden" : ""}></canvas>
+      </div>
+      <div class="row2">
+        <button class="btn gold" id="scratchAll" type="button">Buka Semua</button>
+        <button class="btn mint" id="scratchNew" type="button">Kartu Baru</button>
+      </div>
+    </div>`;
+    bindArcadeBack();
+    $("scratchNew").onclick = () => {
+      bootScratch();
+      renderArcade();
+    };
+    const reveal = () => {
+      if (SCRATCH.revealed) return;
+      SCRATCH.revealed = true;
+      if (!SCRATCH.awarded) {
+        SCRATCH.awarded = true;
+        addXp(8, "Kartu gosok");
+      }
+      renderArcade();
+    };
+    $("scratchAll").onclick = reveal;
+    if (SCRATCH.revealed) return;
+    const canvas = $("scratchCanvas");
+    const ctx = canvas.getContext("2d");
+    const paint = () => {
+      const g = ctx.createLinearGradient(0, 0, 366, 210);
+      g.addColorStop(0, "#f59e0b");
+      g.addColorStop(0.5, "#fbbf24");
+      g.addColorStop(1, "#d97706");
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 366, 210);
+      ctx.fillStyle = "#92400e";
+      ctx.font = "bold 22px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Gosok di sini", 183, 110);
+    };
+    paint();
+    let drawing = false;
+    const scratched = () => {
+      const data = ctx.getImageData(0, 0, 366, 210).data;
+      let clear = 0;
+      let total = 0;
+      for (let i = 3; i < data.length; i += 16) {
+        total += 1;
+        if (data[i] < 40) clear += 1;
+      }
+      return clear / total;
+    };
+    const pos = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - r.left) / r.width) * 366,
+        y: ((e.clientY - r.top) / r.height) * 210,
+      };
+    };
+    const dab = (e) => {
+      const p = pos(e);
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 18, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    canvas.onpointerdown = (e) => {
+      drawing = true;
+      canvas.setPointerCapture(e.pointerId);
+      dab(e);
+    };
+    canvas.onpointermove = (e) => {
+      if (!drawing) return;
+      dab(e);
+      if (scratched() >= 0.55) reveal();
+    };
+    canvas.onpointerup = () => {
+      drawing = false;
+      if (scratched() >= 0.55) reveal();
+    };
+  }
+
+  const SLOT_GENRES = ["Modern", "Dunia Hiburan", "Transmigrasi", "Kampus", "Kultivasi & Xianxia", "Istana & Kerajaan", "ABO", "CEO & Dunia Kerja"];
+  const SLOT_TROPES = ["Romantis Manis", "Masuk ke Novel", "Kuno / Kerajaan", "Dunia Hiburan", "Balas Dendam", "Transmigrasi", "CEO / Dunia Kerja", "Sekolah / Kampus"];
+  const SLOT_PAGES = ["1-100", "101-200", "201-300", "301+"];
+  let SLOT = null;
+  function bootSlot() {
+    SLOT = { spinning: false, genre: SLOT_GENRES[0], trope: SLOT_TROPES[0], pages: SLOT_PAGES[1], hits: [] };
+  }
+  function slotPool(genre, trope, band) {
+    let pool = BOOKS.filter((b) => (b.genre === genre || hay(b).includes(genre.toLowerCase())) && hay(b).includes(trope.toLowerCase()) && pageBand(b.pages) === band);
+    if (!pool.length) pool = BOOKS.filter((b) => hay(b).includes(trope.toLowerCase()) && pageBand(b.pages) === band);
+    if (!pool.length) pool = BOOKS.filter((b) => hay(b).includes(genre.toLowerCase()) || hay(b).includes(trope.toLowerCase()));
+    if (!pool.length) pool = BOOKS.slice();
+    return pool;
+  }
+  function renderSlot(root, back) {
+    if (!SLOT) bootSlot();
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Mesin Slot Trope", "Genre × Trope × Tebal Halaman")}
+      <div class="slot-machine">
+        <div class="slot-reels">
+          <div class="slot-reel" id="reelGenre"><span>${esc(SLOT.genre)}</span></div>
+          <div class="slot-reel" id="reelTrope"><span>${esc(SLOT.trope)}</span></div>
+          <div class="slot-reel" id="reelPages"><span>${esc(SLOT.pages)} hal</span></div>
+        </div>
+        <button class="btn coral wide" id="slotSpin" type="button" ${SLOT.spinning ? "disabled" : ""}>Tarik Tuas / Putar!</button>
+      </div>
+      <div id="slotHits">${SLOT.hits.map((b) => prizeCard(b, "Jackpot cocok")).join("") || `<p class="muted">Putar untuk mencari novel yang cocok. Hasil tidak pernah kosong.</p>`}</div>
+    </div>`;
+    bindArcadeBack();
+    $("slotSpin").onclick = () => {
+      if (SLOT.spinning) return;
+      SLOT.spinning = true;
+      SLOT.hits = [];
+      renderArcade();
+      const reels = [
+        [$("reelGenre"), SLOT_GENRES],
+        [$("reelTrope"), SLOT_TROPES],
+        [$("reelPages"), SLOT_PAGES],
+      ];
+      const timers = [];
+      reels.forEach((pair, idx) => {
+        const [el, list] = pair;
+        let n = 0;
+        const iv = setInterval(() => {
+          n += 1;
+          el.querySelector("span").textContent = list[n % list.length] + (idx === 2 ? " hal" : "");
+          el.classList.add("spin");
+        }, 70);
+        timers.push(iv);
+        const stop = setTimeout(() => {
+          clearInterval(iv);
+          const val = pick(list);
+          if (idx === 0) SLOT.genre = val;
+          if (idx === 1) SLOT.trope = val;
+          if (idx === 2) SLOT.pages = val;
+          el.querySelector("span").textContent = val + (idx === 2 ? " hal" : "");
+          el.classList.remove("spin");
+          if (idx === 2) {
+            SLOT.hits = uniquePick(slotPool(SLOT.genre, SLOT.trope, SLOT.pages), 3);
+            SLOT.spinning = false;
+            addXp(8, "Slot trope");
+            renderArcade();
+          }
+        }, 700 + idx * 380);
+        timers.push(stop);
+      });
+      onVisualStop(() => timers.forEach((id) => {
+        clearInterval(id);
+        clearTimeout(id);
+      }));
+    };
+  }
+
+  const PATH_STEPS = [
+    ["Latar Dunia", [["Modern", ["modern"]], ["Istana", ["istana", "kerajaan", "kuno"]], ["Kultivasi", ["kultivasi", "xianxia"]], ["Hiburan", ["hiburan", "idol"]], ["Misteri", ["misteri", "detektif"]]]],
+    ["Tipe Pasangan", [["Manis", ["manis", "romantis"]], ["Tangguh", ["tangguh", "sama-sama kuat"]], ["Kampus", ["kampus", "sekolah"]], ["CEO", ["ceo"]], ["Anggun", ["anggun", "dewasa"]]]],
+    ["Nuansa Konflik", [["Balas dendam", ["balas dendam", "dendam"]], ["Kontrak", ["kontrak"]], ["Transmigrasi", ["transmigrasi", "masuk ke novel"]], ["Reborn", ["reborn", "terlahir kembali"]], ["Salah paham", ["salah paham", "cemburu"]]]],
+    ["Panjang Cerita", [["Pendek", ["1-100"]], ["Sedang", ["101-200"]], ["Panjang", ["201-300"]], ["Epik", ["301+"]]]],
+  ];
+  let PATH = null;
+  function bootPath() {
+    PATH = { step: 0, trail: [], hits: [] };
+  }
+  function renderPath(root, back) {
+    if (!PATH) bootPath();
+    const step = PATH_STEPS[PATH.step];
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Peta Pilih Jalan", "4 langkah menuju 3 novel cocok")}
+      <div class="path-map">${PATH_STEPS.map((st, i) => `<div class="path-node ${i < PATH.step ? "done" : ""} ${i === PATH.step ? "on" : ""}"><b>${i + 1}</b><span>${st[0]}</span>${PATH.trail[i] ? `<em>${esc(PATH.trail[i][0])}</em>` : ""}</div>`).join('<i class="path-link"></i>')}</div>
+      ${
+        PATH.step < 4
+          ? `<p class="muted">Langkah ${PATH.step + 1}: ${step[0]}</p><div class="path-opts">${step[1].map((opt) => `<button class="btn ghost" data-path="${esc(opt[0])}" type="button">${esc(opt[0])}</button>`).join("")}</div>`
+          : `<p class="muted">Perjalanan selesai. 3 novel paling cocok:</p>${PATH.hits.map((b) => prizeCard(b)).join("")}<button class="btn gold wide" id="pathAgain" type="button">Ulangi Perjalanan</button>`
+      }
+    </div>`;
+    bindArcadeBack();
+    root.querySelectorAll("[data-path]").forEach((btn) => {
+      btn.onclick = () => {
+        const opt = PATH_STEPS[PATH.step][1].find((x) => x[0] === btn.dataset.path);
+        PATH.trail.push(opt);
+        PATH.step += 1;
+        if (PATH.step >= 4) {
+          const keys = PATH.trail.slice(0, 3).flatMap((x) => x[1]);
+          const band = PATH.trail[3][1][0];
+          let pool = booksMatching(keys, 24).filter((b) => pageBand(b.pages) === band);
+          if (pool.length < 3) pool = booksMatching(keys, 12);
+          if (pool.length < 3) pool = BOOKS.slice(0, 12);
+          PATH.hits = uniquePick(pool, 3);
+          addXp(12, "Pilih jalan");
+        }
+        renderArcade();
+      };
+    });
+    if ($("pathAgain")) $("pathAgain").onclick = () => {
+      bootPath();
+      renderArcade();
+    };
+  }
+
+  let MEM = null;
+  function bootMem() {
+    const novels = uniquePick(BOOKS, 6);
+    const cards = shuffle(novels.flatMap((b) => [
+      { key: b.id, face: "novel", id: b.id },
+      { key: b.id, face: "trope", id: b.id },
+    ]));
+    MEM = { cards, open: [], matched: [], moves: 0, lock: false, done: false };
+  }
+  function renderMemory(root, back) {
+    if (!MEM) bootMem();
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Cocokkan Kartu Memori", "Cari 6 pasang novel dan tropenya")}
+      <p class="muted">Langkah ${MEM.moves} · Cocok ${MEM.matched.length}/6</p>
+      <div class="mem-grid">${MEM.cards
+        .map((c, i) => {
+          const b = book(c.id);
+          const up = MEM.open.includes(i) || MEM.matched.includes(c.key);
+          const label = c.face === "novel" ? b.title : (b.tags[0] || b.genre || "Trope");
+          return `<button class="mem-card ${up ? "up" : ""} ${MEM.matched.includes(c.key) ? "got" : ""}" data-mem="${i}" type="button">
+            ${up ? `<i>${c.face === "novel" ? "▣" : "✦"}</i><b>${esc(label)}</b>` : `<span>?</span>`}
+          </button>`;
+        })
+        .join("")}</div>
+      ${MEM.done ? `<p class="prize-note">Papan selesai! Ketuk novel yang cocok untuk sinopsis.</p>` : ""}
+      <button class="btn mint wide" id="memNew" type="button">Papan Baru</button>
+    </div>`;
+    bindArcadeBack();
+    $("memNew").onclick = () => {
+      bootMem();
+      renderArcade();
+    };
+    root.querySelectorAll("[data-mem]").forEach((btn) => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.mem);
+        const card = MEM.cards[i];
+        if (MEM.lock || MEM.matched.includes(card.key) || MEM.open.includes(i)) {
+          if (MEM.matched.includes(card.key)) openNovel(card.id);
+          return;
+        }
+        MEM.open.push(i);
+        if (MEM.open.length < 2) {
+          renderArcade();
+          return;
+        }
+        MEM.moves += 1;
+        const [a, b] = MEM.open;
+        if (MEM.cards[a].key === MEM.cards[b].key) {
+          MEM.matched.push(MEM.cards[a].key);
+          MEM.open = [];
+          if (MEM.matched.length === 6) {
+            MEM.done = true;
+            addXp(15, "Memori cocok");
+          }
+          renderArcade();
+          return;
+        }
+        MEM.lock = true;
+        renderArcade();
+        const t = setTimeout(() => {
+          MEM.open = [];
+          MEM.lock = false;
+          if (ui.arcade === "memory") renderArcade();
+        }, 700);
+        onVisualStop(() => clearTimeout(t));
+      };
+    });
+  }
+
+  const PLINKO_SLOTS = [
+    ["Modern", ["modern"]],
+    ["Kultivasi", ["kultivasi", "xianxia"]],
+    ["Misteri", ["misteri", "detektif"]],
+    ["Istana", ["istana", "kerajaan", "kuno"]],
+    ["Hidden Gem", []],
+  ];
+  let PLINKO = null;
+  function renderPlinko(root, back) {
+    if (!PLINKO) PLINKO = { prize: null, slot: "", busy: false };
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Papan Plinko Novel", "Jatuhkan koin ke 5 slot hadiah")}
+      <div class="plinko-lanes">${PLINKO_SLOTS.map((s, i) => `<button class="chip" data-plinko-lane="${i}" type="button">Lajur ${i + 1}</button>`).join("")}</div>
+      <canvas id="plinkoCanvas" width="366" height="280"></canvas>
+      <button class="btn gold wide" id="plinkoDrop" type="button">Jatuhkan Koin</button>
+      <div id="plinkoPrize">${PLINKO.prize ? prizeCard(PLINKO.prize, "Slot " + PLINKO.slot) : `<p class="muted">Koin emas memantul di pasak lalu masuk slot.</p>`}</div>
+    </div>`;
+    bindArcadeBack();
+    const canvas = $("plinkoCanvas");
+    const ctx = canvas.getContext("2d");
+    const pegs = [];
+    for (let row = 0; row < 7; row++) {
+      const cols = row + 3;
+      for (let col = 0; col < cols; col++) {
+        pegs.push({ x: 183 + (col - (cols - 1) / 2) * 36, y: 36 + row * 28 });
+      }
+    }
+    const draw = (coin) => {
+      ctx.clearRect(0, 0, 366, 280);
+      ctx.fillStyle = "#f0fdfa";
+      ctx.fillRect(0, 0, 366, 280);
+      ctx.fillStyle = "#14b8a6";
+      pegs.forEach((p) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      PLINKO_SLOTS.forEach((s, i) => {
+        ctx.fillStyle = i % 3 === 0 ? "#14b8a6" : i % 3 === 1 ? "#f43f5e" : "#f59e0b";
+        ctx.fillRect(8 + i * 72, 248, 66, 26);
+        ctx.fillStyle = i % 3 === 2 ? "#92400e" : "#fff";
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(s[0], 41 + i * 72, 265);
+      });
+      if (coin) {
+        ctx.fillStyle = "#f59e0b";
+        ctx.beginPath();
+        ctx.arc(coin.x, coin.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+    draw(null);
+    const drop = (lane) => {
+      if (PLINKO.busy) return;
+      PLINKO.busy = true;
+      const coin = { x: 70 + lane * 56, y: 12, vx: 0, vy: 1.4 };
+      let raf = 0;
+      const tick = () => {
+        coin.vy += 0.18;
+        coin.x += coin.vx;
+        coin.y += coin.vy;
+        pegs.forEach((p) => {
+          const dx = coin.x - p.x;
+          const dy = coin.y - p.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 12 && d > 0) {
+            const nx = dx / d;
+            const ny = dy / d;
+            coin.x = p.x + nx * 12;
+            coin.y = p.y + ny * 12;
+            coin.vx = nx * 1.8 + (Math.random() - 0.5);
+            coin.vy = Math.abs(ny) * 1.6 + 0.6;
+          }
+        });
+        if (coin.x < 12) coin.x = 12;
+        if (coin.x > 354) coin.x = 354;
+        draw(coin);
+        if (coin.y < 246) {
+          raf = requestAnimationFrame(tick);
+          return;
+        }
+        const slot = Math.max(0, Math.min(4, Math.floor(coin.x / 73)));
+        const spec = PLINKO_SLOTS[slot];
+        PLINKO.slot = spec[0];
+        const pool = spec[1].length ? booksMatching(spec[1], 8) : [];
+        PLINKO.prize = pool.length ? pick(pool) : pickByTier("teal");
+        if (!PLINKO.prize) PLINKO.prize = pick(BOOKS);
+        PLINKO.busy = false;
+        addXp(8, "Plinko novel");
+        renderArcade();
+      };
+      raf = requestAnimationFrame(tick);
+      onVisualStop(() => cancelAnimationFrame(raf));
+    };
+    $("plinkoDrop").onclick = () => drop(Math.floor(Math.random() * 5));
+    root.querySelectorAll("[data-plinko-lane]").forEach((btn) => {
+      btn.onclick = () => drop(Number(btn.dataset.plinkoLane));
+    });
+  }
+
+  let FISH = null;
+  function bootFish() {
+    FISH = { phase: "idle", prize: null, tier: "teal" };
+  }
+  function renderFish(root, back) {
+    if (!FISH) bootFish();
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Mancing Novel", "Lempar kail, tunggu umpan, lalu tarik")}
+      <div class="pond" id="pond">
+        <div class="pond-water"></div>
+        <div class="bobber ${FISH.phase}" id="bobber">${FISH.phase === "bite" ? "!" : ""}</div>
+        ${FISH.phase === "bite" ? `<button class="btn coral fish-cue" id="fishPull" type="button">Tarik Sekarang!</button>` : ""}
+      </div>
+      <button class="btn mint wide" id="fishCast" type="button" ${FISH.phase === "wait" || FISH.phase === "bite" ? "disabled" : ""}>Lempar Kail</button>
+      <div id="fishPrize">${FISH.prize ? prizeCard(FISH.prize, "Hasil pancingan") : `<p class="muted">Emas super populer, coral populer, teal hidden gem.</p>`}</div>
+    </div>`;
+    bindArcadeBack();
+    $("fishCast").onclick = () => {
+      if (FISH.phase === "wait" || FISH.phase === "bite") return;
+      FISH.phase = "wait";
+      FISH.prize = null;
+      renderArcade();
+      const wait = 1200 + Math.floor(Math.random() * 1800);
+      const t1 = setTimeout(() => {
+        FISH.phase = "bite";
+        renderArcade();
+        const t2 = setTimeout(() => {
+          if (FISH.phase === "bite") {
+            FISH.phase = "idle";
+            toast("Ikan lolos. Coba lagi.");
+            renderArcade();
+          }
+        }, 1400);
+        onVisualStop(() => clearTimeout(t2));
+      }, wait);
+      onVisualStop(() => clearTimeout(t1));
+    };
+    if ($("fishPull")) {
+      $("fishPull").onclick = () => {
+        if (FISH.phase !== "bite") return;
+        const roll = Math.random();
+        FISH.tier = roll > 0.82 ? "gold" : roll > 0.5 ? "coral" : "teal";
+        FISH.prize = pickByTier(FISH.tier);
+        FISH.phase = "idle";
+        addXp(8, "Mancing novel");
+        renderArcade();
+      };
+    }
+  }
+
+  const BALLOON_TROPES = ["Romantis Manis", "Masuk ke Novel", "Kuno / Kerajaan", "Dunia Hiburan", "Balas Dendam", "Transmigrasi", "ABO", "Kampus"];
+  let BALLOON = null;
+  function bootBalloon() {
+    BALLOON = {
+      items: shuffle(BALLOON_TROPES).slice(0, 6).map((trope, i) => ({
+        trope,
+        color: ["teal", "coral", "gold"][i % 3],
+        left: 6 + (i % 3) * 31,
+        delay: i * 0.35,
+        popped: false,
+      })),
+      prize: null,
+      note: "",
+    };
+  }
+  function renderBalloon(root, back) {
+    if (!BALLOON) bootBalloon();
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Pecahkan Balon Trope", "Ketuk balon untuk menjatuhkan novel")}
+      <div class="balloon-field" id="balloonField">${BALLOON.items
+        .map(
+          (b, i) => `<button class="balloon ${b.color} ${b.popped ? "pop" : ""}" data-balloon="${i}" type="button" style="left:${b.left}%;animation-delay:${b.delay}s">${esc(b.trope)}</button>`
+        )
+        .join("")}</div>
+      <button class="btn ghost wide" id="balloonNew" type="button">Balon Baru</button>
+      <div id="balloonPrize">${BALLOON.prize ? prizeCard(BALLOON.prize, BALLOON.note) : `<p class="muted">Setiap balon membawa 1 trope dari katalog 52shuku.</p>`}</div>
+    </div>`;
+    bindArcadeBack();
+    $("balloonNew").onclick = () => {
+      bootBalloon();
+      renderArcade();
+    };
+    root.querySelectorAll("[data-balloon]").forEach((btn) => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.balloon);
+        const item = BALLOON.items[i];
+        if (!item || item.popped) return;
+        item.popped = true;
+        BALLOON.prize = booksMatching([item.trope], 10)[0] || pick(BOOKS);
+        BALLOON.note = "Trope " + item.trope;
+        addXp(6, "Balon trope");
+        renderArcade();
+      };
+    });
+  }
+
+  let CATCH = null;
+  function bootCatch() {
+    CATCH = { running: false, left: 20, basket: 50, items: [], haul: [], score: 0, done: false };
+  }
+  function renderCatch(root, back) {
+    if (!CATCH) bootCatch();
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Tangkap Buku Jatuh", "Geser keranjang selama 20 detik")}
+      <p class="muted" id="catchHud">Waktu ${CATCH.left}s · Tertangkap ${CATCH.haul.length}</p>
+      <div class="catch-field" id="catchField">
+        <div class="catch-basket" id="catchBasket" style="left:${CATCH.basket}%"></div>
+      </div>
+      <div class="row2">
+        <button class="btn ghost" id="catchLeft" type="button">◀ Kiri</button>
+        <button class="btn ghost" id="catchRight" type="button">Kanan ▶</button>
+      </div>
+      <button class="btn coral wide" id="catchStart" type="button">${CATCH.done ? "Main Lagi" : "Mulai 20 Detik"}</button>
+      <div id="catchHaul">${
+        CATCH.done
+          ? CATCH.haul.map((b) => prizeCard(b, "Hasil tangkapan")).join("") || `<p class="muted">Belum ada buku tertangkap.</p>`
+          : ""
+      }</div>
+    </div>`;
+    bindArcadeBack();
+    const move = (dir) => {
+      CATCH.basket = Math.max(12, Math.min(88, CATCH.basket + dir * 12));
+      if ($("catchBasket")) $("catchBasket").style.left = CATCH.basket + "%";
+    };
+    $("catchLeft").onclick = () => move(-1);
+    $("catchRight").onclick = () => move(1);
+    const field = $("catchField");
+    field.onpointerdown = (e) => {
+      const r = field.getBoundingClientRect();
+      CATCH.basket = Math.max(12, Math.min(88, ((e.clientX - r.left) / r.width) * 100));
+      $("catchBasket").style.left = CATCH.basket + "%";
+    };
+    $("catchStart").onclick = () => {
+      bootCatch();
+      CATCH.running = true;
+      renderArcade();
+    };
+    if (CATCH.running) startCatchLoop();
+  }
+  let CATCH_RAF = 0;
+  function startCatchLoop() {
+    const field = $("catchField");
+    if (!field || !CATCH || !CATCH.running || CATCH_RAF) return;
+    let last = performance.now();
+    let spawn = 0;
+    let raf = 0;
+    const tick = (now) => {
+      if (!CATCH || !CATCH.running || ui.arcade !== "catch") return;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      CATCH.left = Math.max(0, CATCH.left - dt);
+      spawn += dt;
+      if (spawn > 0.55) {
+        spawn = 0;
+        const zzz = Math.random() < 0.18;
+        CATCH.items.push({
+          x: 10 + Math.random() * 80,
+          y: -8,
+          zzz,
+          book: zzz ? null : pick(BOOKS),
+        });
+      }
+      CATCH.items.forEach((it) => {
+        it.y += 38 * dt;
+      });
+      CATCH.items = CATCH.items.filter((it) => {
+        if (it.y > 86 && Math.abs(it.x - CATCH.basket) < 14) {
+          if (!it.zzz && it.book && !CATCH.haul.some((b) => b.id === it.book.id)) CATCH.haul.push(it.book);
+          return false;
+        }
+        return it.y < 108;
+      });
+      field.querySelectorAll(".fall-item").forEach((el) => el.remove());
+      CATCH.items.forEach((it) => {
+        const el = document.createElement("span");
+        el.className = "fall-item" + (it.zzz ? " zzz" : "");
+        el.style.left = it.x + "%";
+        el.style.top = it.y + "%";
+        el.textContent = it.zzz ? "Zzz" : "▣";
+        field.appendChild(el);
+      });
+      if ($("catchHud")) $("catchHud").textContent = `Waktu ${Math.ceil(CATCH.left)}s · Tertangkap ${CATCH.haul.length}`;
+      if ($("catchBasket")) $("catchBasket").style.left = CATCH.basket + "%";
+      if (CATCH.left <= 0) {
+        CATCH.running = false;
+        CATCH.done = true;
+        addXp(Math.min(20, 6 + CATCH.haul.length * 2), "Tangkap buku");
+        CATCH_RAF = 0;
+        renderArcade();
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+      CATCH_RAF = raf;
+    };
+    raf = requestAnimationFrame(tick);
+    CATCH_RAF = raf;
+    onVisualStop(() => {
+      if (CATCH) CATCH.running = false;
+      cancelAnimationFrame(raf);
+      CATCH_RAF = 0;
+    });
+  }
+
+  let GASHA = null;
+  function bootGasha() {
+    GASHA = { spinning: false, open: false, prize: null, trope: "" };
+  }
+  function renderGasha(root, back) {
+    if (!GASHA) bootGasha();
+    const balls = Array.from({ length: 12 }, (_, i) => ["teal", "coral", "gold"][i % 3]);
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Mesin Gashapon Putar Kenop", "Putar kenop, kapsul jatuh, lalu terbuka")}
+      <div class="gasha">
+        <div class="gasha-globe">${balls.map((c) => `<i class="gasha-ball ${c}"></i>`).join("")}</div>
+        <button class="gasha-knob ${GASHA.spinning ? "spin" : ""}" id="gashaKnob" type="button">Putar<br>Kenop</button>
+        <div class="gasha-chute">
+          <span class="gasha-cap ${GASHA.spinning ? "roll" : ""} ${GASHA.open ? "crack" : ""} tier-${GASHA.prize ? capsuleTier(GASHA.prize) : "gold"}"></span>
+        </div>
+      </div>
+      <div id="gashaPrize">${GASHA.open && GASHA.prize ? prizeCard(GASHA.prize, "Stiker trope: " + GASHA.trope) : `<p class="muted">Kapsul berisi novel acak plus stiker trope.</p>`}</div>
+    </div>`;
+    bindArcadeBack();
+    $("gashaKnob").onclick = () => {
+      if (GASHA.spinning) return;
+      GASHA.spinning = true;
+      GASHA.open = false;
+      GASHA.prize = pick(BOOKS);
+      GASHA.trope = (GASHA.prize.tags && GASHA.prize.tags[0]) || GASHA.prize.genre || "Novel";
+      renderArcade();
+      const t = setTimeout(() => {
+        GASHA.spinning = false;
+        GASHA.open = true;
+        addXp(8, "Gashapon novel");
+        renderArcade();
+      }, 1100);
+      onVisualStop(() => clearTimeout(t));
+    };
+  }
+
+
   function renderArcade() {
     const root = $("view-arcade");
     if (!DATA) {
@@ -2551,6 +3313,16 @@
     if (!ui.arcade) {
       const modes = [
         ["orbit", "temukan", "Orbit Kemiripan Novel", "Radar Semesta: 6 novel paling mirip", "coral"],
+        ["claw", "visual", "Mesin Capit Novel", "Gerakkan capit, ambil kapsul berhadiah", "gold"],
+        ["scratch", "visual", "Kartu Gosok Kejutan", "Gosok foil emas sampai novel terbuka", "coral"],
+        ["slot", "visual", "Mesin Slot Trope", "3 gulungan: genre, trope, tebal halaman", "teal"],
+        ["path", "visual", "Peta Pilih Jalan", "4 langkah menuju 3 novel cocok", "gold"],
+        ["memory", "visual", "Cocokkan Kartu Memori", "3×4 kartu, 6 pasang novel dan trope", "coral"],
+        ["plinko", "visual", "Papan Plinko Novel", "Jatuhkan koin ke 5 slot hadiah", "teal"],
+        ["fish", "visual", "Mancing Novel", "Lempar kail, tunggu, lalu tarik", "gold"],
+        ["balloon", "visual", "Pecahkan Balon Trope", "Ketuk balon untuk novel kejutan", "coral"],
+        ["catch", "visual", "Tangkap Buku Jatuh", "Refleks 20 detik dengan keranjang baca", "teal"],
+        ["gasha", "visual", "Mesin Gashapon Putar Kenop", "Putar kenop, kapsul terbuka", "gold"],
         ["swipe", "temukan", "Swipe Buku", "Geser kartu ala Tinder: simpan atau lewati", "teal"],
         ["wheel", "temukan", "Roda Putar Tema", "12 tema, langsung dapat daftar novel", "gold"],
         ["alchemy", "temukan", "Racik Novel", "Campur 2–3 trope", "teal"],
@@ -2579,6 +3351,7 @@
         ["temukan", "Temukan Buku"],
         ["kuis", "Kuis & Tebakan"],
         ["koleksi", "Kartu & Koleksi"],
+        ["visual", "Mini-Game Visual"],
       ];
       const shown = modes.filter((m) => ui.arcadeCat === "semua" || m[1] === ui.arcadeCat);
       const showOrbitLaunch = ui.arcadeCat === "semua" || ui.arcadeCat === "temukan";
@@ -2633,6 +3406,16 @@
     if (ui.arcade === "thread") return renderThread(root, back);
     if (ui.arcade === "wrapped") return renderWrapped(root, back);
     if (ui.arcade === "orbit") return renderOrbit(root, back);
+    if (ui.arcade === "claw") return renderClaw(root, back);
+    if (ui.arcade === "scratch") return renderScratch(root, back);
+    if (ui.arcade === "slot") return renderSlot(root, back);
+    if (ui.arcade === "path") return renderPath(root, back);
+    if (ui.arcade === "memory") return renderMemory(root, back);
+    if (ui.arcade === "plinko") return renderPlinko(root, back);
+    if (ui.arcade === "fish") return renderFish(root, back);
+    if (ui.arcade === "balloon") return renderBalloon(root, back);
+    if (ui.arcade === "catch") return renderCatch(root, back);
+    if (ui.arcade === "gasha") return renderGasha(root, back);
   }
 
   let VS = null;
@@ -3085,12 +3868,14 @@
   document.addEventListener("click", (e) => {
     const goBtn = e.target.closest("[data-go]");
     if (goBtn) {
+      stopVisual();
       ui.arcade = "";
       go(goBtn.dataset.go);
       return;
     }
     const arc = e.target.closest("[data-arcade]");
     if (arc) {
+      stopVisual();
       ui.arcade = arc.dataset.arcade;
       go("arcade");
       return;
