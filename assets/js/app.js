@@ -239,6 +239,15 @@
     gachaPages: "",
     gachaExclude: "",
     gachaKeys: null,
+    swipeSection: "",
+    swipeShelf: "",
+    swipePages: "",
+    swipeExclude: "",
+    swipeDeck: [],
+    swipePos: 0,
+    swipeSeen: [],
+    swipeHist: [],
+    swipeReady: false,
     blind: false,
     albumRar: "",
     albumTab: false,
@@ -639,6 +648,7 @@
       </div>
       ${questHtml()}
       <div class="menu">
+        <button class="c7" data-arcade="swipe" type="button">Swipe Buku<small>Geser kanan simpan, kiri lewati</small></button>
         <button class="c1" data-go="bingo" type="button">Bingo 5×5<small>Papan trope 52shuku</small></button>
         <button class="c2" data-go="gacha" type="button">Gacha Kartu<small>SSR, SR, R</small></button>
         <button class="c3" data-arcade="vs" type="button">Pilih Mana?<small>Turnamen 16 novel</small></button>
@@ -1029,6 +1039,217 @@
     }
   }
 
+  function swipePool() {
+    const seen = new Set(ui.swipeSeen);
+    const saved = new Set(S.want);
+    return shuffle(
+      filtered({
+        q: "",
+        pages: ui.swipePages,
+        exclude: ui.swipeExclude,
+        section: ui.swipeSection,
+        shelf: ui.swipeShelf,
+        sort: "populer",
+      }).filter((b) => !saved.has(b.id) && !seen.has(b.id))
+    );
+  }
+  function rebuildSwipeDeck(keepSeen) {
+    if (!keepSeen) ui.swipeSeen = [];
+    ui.swipeDeck = swipePool().map((b) => b.id);
+    ui.swipePos = 0;
+    ui.swipeReady = true;
+  }
+  function currentSwipeBook() {
+    const id = ui.swipeDeck[ui.swipePos];
+    return id == null ? null : book(id);
+  }
+  function swipeCardHtml(b, extraClass) {
+    if (!b) return "";
+    const tags = (b.tags || []).slice(0, 4).map((t) => `<span class="tag">${esc(t)}</span>`).join("");
+    return `<article class="swipe-card ${extraClass}" data-swipe-id="${b.id}">
+      <span class="stamp save">SIMPAN</span>
+      <span class="stamp skip">LEWATI</span>
+      <h3 class="ttl">${esc(b.title)}</h3>
+      <p class="meta">${esc(b.author)} · ${b.pages} hal · ${Number(b.likes).toLocaleString("id-ID")} suka</p>
+      <div class="tags">${tags}</div>
+      <p class="teaser">${esc(teaser(b.id))}</p>
+    </article>`;
+  }
+  function renderSwipe(root, back) {
+    if (!ui.swipeReady) rebuildSwipeDeck(false);
+    const shelves = DATA.shelves
+      .map((s, i) => ({ s, i }))
+      .filter((x) => ui.swipeSection === "" || x.s[1] === Number(ui.swipeSection));
+    const current = currentSwipeBook();
+    const nextId = ui.swipeDeck[ui.swipePos + 1];
+    const next = nextId == null ? null : book(nextId);
+    const left = Math.max(0, ui.swipeDeck.length - ui.swipePos);
+    root.innerHTML = `${back}
+      <div class="swipe-filters">
+        <div class="row2">
+          <select id="swipeSection">
+            <option value="">28 kategori</option>
+            ${DATA.sections.map((s, i) => `<option value="${i}" ${String(ui.swipeSection) === String(i) ? "selected" : ""}>${esc(s)}</option>`).join("")}
+          </select>
+          <select id="swipeShelf">
+            <option value="">Semua rak</option>
+            ${shelves.map((x) => `<option value="${x.i}" ${String(ui.swipeShelf) === String(x.i) ? "selected" : ""}>${esc(x.s[0])}</option>`).join("")}
+          </select>
+        </div>
+        <div class="chips" id="swipePages">
+          ${["", "1-100", "101-200", "201-300", "301+"]
+            .map((p) => `<button class="chip ${ui.swipePages === p ? "on" : ""}" data-swipe-pages="${p}" type="button">${p ? p : "Semua"}</button>`)
+            .join("")}
+        </div>
+        <input class="exclude" id="swipeExclude" placeholder="Tanpa tag/kata" value="${esc(ui.swipeExclude)}">
+      </div>
+      <div class="swipe-meta">
+        <span class="muted" id="swipeLeft">${left.toLocaleString("id-ID")} kartu tersisa</span>
+        <button class="mini" id="reshuffleSwipe" type="button">Kocok Ulang</button>
+      </div>
+      <div class="deck" id="swipeDeck">
+        ${
+          current
+            ? `${swipeCardHtml(next, "back")}${swipeCardHtml(current, "top")}`
+            : `<div class="swipe-empty"><div><b>Dek habis</b><p class="muted">Semua kartu di saringan ini sudah dilihat atau disimpan.</p><button class="btn mint" id="reshuffleEmpty" type="button">Kocok Ulang</button></div></div>`
+        }
+      </div>
+      <div class="swipe-actions">
+        <button class="skip" id="swipeSkip" type="button" ${current ? "" : "disabled"}>✕ Lewati</button>
+        <button class="undo" id="swipeUndo" type="button" ${ui.swipeHist.length ? "" : "disabled"}>↩ Urungkan</button>
+        <button class="syn" id="swipeSyn" type="button" ${current ? "" : "disabled"}>📖 Sinopsis</button>
+        <button class="save" id="swipeSave" type="button" ${current ? "" : "disabled"}>♥ Simpan</button>
+      </div>`;
+    $("arcadeBack").onclick = () => {
+      ui.arcade = "";
+      renderArcade();
+    };
+    $("swipeSection").onchange = (e) => {
+      ui.swipeSection = e.target.value;
+      ui.swipeShelf = "";
+      ui.swipeHist = [];
+      rebuildSwipeDeck(false);
+      renderArcade();
+    };
+    $("swipeShelf").onchange = (e) => {
+      ui.swipeShelf = e.target.value;
+      ui.swipeHist = [];
+      rebuildSwipeDeck(false);
+      renderArcade();
+    };
+    root.querySelectorAll("[data-swipe-pages]").forEach((btn) => {
+      btn.onclick = () => {
+        ui.swipePages = btn.dataset.swipePages;
+        ui.swipeHist = [];
+        rebuildSwipeDeck(false);
+        renderArcade();
+      };
+    });
+    $("swipeExclude").onchange = (e) => {
+      ui.swipeExclude = e.target.value;
+      ui.swipeHist = [];
+      rebuildSwipeDeck(false);
+      renderArcade();
+    };
+    const reshuffle = () => {
+      rebuildSwipeDeck(false);
+      ui.swipeHist = [];
+      renderArcade();
+    };
+    $("reshuffleSwipe").onclick = reshuffle;
+    if ($("reshuffleEmpty")) $("reshuffleEmpty").onclick = reshuffle;
+    if ($("swipeSkip")) $("swipeSkip").onclick = () => commitSwipe("skip");
+    if ($("swipeSave")) $("swipeSave").onclick = () => commitSwipe("save");
+    if ($("swipeUndo")) $("swipeUndo").onclick = undoSwipe;
+    if ($("swipeSyn")) $("swipeSyn").onclick = () => {
+      const b = currentSwipeBook();
+      if (b) openNovel(b.id);
+    };
+    bindSwipeDrag();
+  }
+  function bindSwipeDrag() {
+    const card = document.querySelector("#swipeDeck .swipe-card.top");
+    if (!card) return;
+    let startX = 0;
+    let dx = 0;
+    let dragging = false;
+    const saveStamp = card.querySelector(".stamp.save");
+    const skipStamp = card.querySelector(".stamp.skip");
+    const paint = () => {
+      const rot = dx / 18;
+      card.style.transform = `translateX(${dx}px) rotate(${rot}deg)`;
+      saveStamp.style.opacity = String(Math.max(0, Math.min(1, dx / 80)));
+      skipStamp.style.opacity = String(Math.max(0, Math.min(1, -dx / 80)));
+    };
+    const end = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (dx > 80) commitSwipe("save");
+      else if (dx < -80) commitSwipe("skip");
+      else {
+        card.style.transition = "transform 0.18s ease";
+        card.style.transform = "";
+        saveStamp.style.opacity = "0";
+        skipStamp.style.opacity = "0";
+      }
+    };
+    card.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      startX = e.clientX;
+      dx = 0;
+      card.setPointerCapture(e.pointerId);
+      card.style.transition = "none";
+    });
+    card.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      dx = e.clientX - startX;
+      paint();
+    });
+    card.addEventListener("pointerup", end);
+    card.addEventListener("pointercancel", end);
+  }
+  function commitSwipe(action) {
+    const b = currentSwipeBook();
+    if (!b || commitSwipe._busy) return;
+    commitSwipe._busy = true;
+    const card = document.querySelector("#swipeDeck .swipe-card.top");
+    if (card) card.classList.add(action === "save" ? "fly-right" : "fly-left");
+    const alreadyWant = S.want.includes(b.id);
+    let xp = 0;
+    let quest = false;
+    if (action === "save" && !alreadyWant) {
+      S.want.push(b.id);
+      bumpQuest("want1");
+      quest = true;
+      xp = 5;
+      addXp(5, "Swipe simpan");
+    } else {
+      save();
+    }
+    ui.swipeSeen.push(b.id);
+    ui.swipeHist.push({ id: b.id, action, addedWant: action === "save" && !alreadyWant, xp, quest });
+    ui.swipePos += 1;
+    setTimeout(() => {
+      commitSwipe._busy = false;
+      if (ui.arcade === "swipe") renderArcade();
+    }, 180);
+  }
+  function undoSwipe() {
+    const last = ui.swipeHist.pop();
+    if (!last) return;
+    ui.swipeSeen = ui.swipeSeen.filter((id) => id !== last.id);
+    if (ui.swipePos > 0) ui.swipePos -= 1;
+    if (ui.swipeDeck[ui.swipePos] !== last.id) {
+      ui.swipeDeck.splice(ui.swipePos, 0, last.id);
+    }
+    if (last.addedWant) S.want = S.want.filter((id) => id !== last.id);
+    if (last.quest) S.questProg.want1 = Math.max(0, (S.questProg.want1 || 0) - 1);
+    if (last.xp) S.xp = Math.max(0, S.xp - last.xp);
+    save();
+    toast("Swipe diurungkan");
+    renderArcade();
+  }
+
   function renderArcade() {
     const root = $("view-arcade");
     if (!DATA) {
@@ -1037,6 +1258,7 @@
     }
     if (!ui.arcade) {
       root.innerHTML = `<div class="arcade-grid">
+        <button style="background:#00bfa5;box-shadow:0 4px 0 #009688" data-arcade="swipe" type="button">Swipe Buku<small>Geser kartu ala Tinder: simpan atau lewati</small></button>
         <button class="c1" style="background:#ff5c7c;box-shadow:0 4px 0 #d93d5d" data-arcade="vs" type="button">Pilih Mana?<small>Turnamen 16 novel sampai juara</small></button>
         <button style="background:#38bdf8;box-shadow:0 4px 0 #1d9ad4" data-arcade="wheel" type="button">Roda Putar Tema<small>12 tema, langsung dapat daftar novel</small></button>
         <button style="background:#8b5cf6;box-shadow:0 4px 0 #6d3ee0" data-arcade="alchemy" type="button">Racik Novel<small>Campur 2–3 trope</small></button>
@@ -1048,6 +1270,7 @@
       return;
     }
     const back = `<button class="mini" id="arcadeBack" type="button">Kembali ke Arcade</button>`;
+    if (ui.arcade === "swipe") return renderSwipe(root, back);
     if (ui.arcade === "vs") return renderVs(root, back);
     if (ui.arcade === "wheel") return renderWheel(root, back);
     if (ui.arcade === "alchemy") return renderAlchemy(root, back);
