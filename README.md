@@ -1,6 +1,6 @@
 # Pustaka & Game Buku 52shuku
 
-Situs statis untuk GitHub Pages: katalog 10.205 novel GL 52shuku plus mode main (bingo, gacha, arcade, profil). Antarmuka bahasa Indonesia.
+Situs statis untuk GitHub Pages: katalog 10.205 novel GL 52shuku plus mode main (bingo, gacha, swipe, arcade, profil). Antarmuka bahasa Indonesia.
 
 ## Data
 

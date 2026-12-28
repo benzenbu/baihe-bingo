@@ -233,12 +233,22 @@
     shelf: "",
     sort: "populer",
     shown: PAGE,
+    filterOpen: false,
     bingoBoard: "xianxia",
     bingoRand: null,
     gachaShelf: "",
     gachaPages: "",
     gachaExclude: "",
     gachaKeys: null,
+    swipeSection: "",
+    swipeShelf: "",
+    swipePages: "",
+    swipeExclude: "",
+    swipeDeck: [],
+    swipePos: 0,
+    swipeSeen: [],
+    swipeHist: [],
+    swipeReady: false,
     blind: false,
     albumRar: "",
     albumTab: false,
@@ -372,7 +382,7 @@
     $("lvLabel").textContent = `Lv.${info.lv} ${info.name.replace("Pembaca ", "")}`;
     $("xpLabel").textContent = `${S.xp} XP`;
     $("xpBar").style.width = info.pct + "%";
-    $("badgeBtn").textContent = String(S.badges.length);
+    $("badgeNum").textContent = String(S.badges.length);
   }
 
   function book(id) {
@@ -498,18 +508,60 @@
     return SYN[id] || "";
   }
 
+  const ACCENTS = ["teal", "coral", "amber"];
+  function accentOf(b) {
+    const key = String(b.genre || b.title || "");
+    let h = 0;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    return ACCENTS[h % ACCENTS.length];
+  }
+  function fmtLikes(n) {
+    n = Number(n) || 0;
+    if (n >= 1000000) return (Math.floor(n / 100000) / 10).toFixed(1).replace(".", ",").replace(",0", "") + "jt";
+    if (n >= 1000) return (Math.floor(n / 100) / 10).toFixed(1).replace(".", ",").replace(",0", "") + "rb";
+    return String(n);
+  }
+  function displayTags(b) {
+    const out = [];
+    const seen = new Set();
+    const add = (t) => {
+      const s = String(t || "").trim();
+      if (!s) return;
+      const k = s.toLowerCase();
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push(s);
+    };
+    add(b.genre);
+    (b.tags || []).forEach(add);
+    if (DATA && b.shelves) b.shelves.forEach((i) => add(DATA.shelves[i] && DATA.shelves[i][0]));
+    return out.slice(0, 8);
+  }
+  function tagPills(b) {
+    return displayTags(b)
+      .map((t, i) => `<span class="tag ${i === 0 ? "lead" : ""}">${esc(t)}</span>`)
+      .join("");
+  }
   function cardHtml(b, extra = "") {
     const want = S.want.includes(b.id);
     const read = S.read.includes(b.id);
-    const tags = (b.tags || []).slice(0, 3).map((t) => `<span class="tag">${esc(t)}</span>`).join("");
-    return `<article class="card" data-open="${b.id}">
+    const status = STATUS[b.status] || b.statusLabel || "";
+    return `<article class="card accent-${accentOf(b)}" data-open="${b.id}">
+      <div class="card-top">
+        <span class="genre-badge">${esc(b.genre || "Novel")}</span>
+      </div>
       <h3 class="ttl">${esc(b.title)}</h3>
-      <p class="meta">${esc(b.author)} · ${b.pages} hal · ${Number(b.likes).toLocaleString("id-ID")} suka</p>
+      <p class="meta">${esc(b.author)}</p>
+      <div class="stat-row">
+        <span class="mini-stat pages">${b.pages} hal</span>
+        <span class="mini-stat likes">♥ ${fmtLikes(b.likes)}</span>
+        ${status ? `<span class="mini-stat status">${esc(status)}</span>` : ""}
+      </div>
       <p class="teaser">${esc(teaser(b.id) || b.teaser || "")}</p>
-      <div class="tags">${tags}</div>
+      <div class="tags">${tagPills(b)}</div>
       <div class="acts">
-        <button class="mini ${want ? "on-want" : ""}" data-want="${b.id}" type="button">Ingin Dibaca</button>
-        <button class="mini ${read ? "on-read" : ""}" data-read="${b.id}" type="button">Sudah Dibaca</button>
+        <button class="mini want ${want ? "on-want" : ""}" data-want="${b.id}" type="button">♥ Ingin Dibaca</button>
+        <button class="mini read ${read ? "on-read" : ""}" data-read="${b.id}" type="button">✓ Sudah Dibaca</button>
         ${extra}
       </div>
     </article>`;
@@ -521,6 +573,8 @@
       author: h.a,
       pages: h.p,
       likes: h.l,
+      status: h.s,
+      genre: h.g,
       tags: h.tg,
       teaser: h.e,
     });
@@ -545,6 +599,54 @@
     save();
   }
 
+  function splitNumbered(text) {
+    if (!/\d{1,2}\.\s/.test(text)) return [text];
+    const bits = text.split(/(?=\s\d{1,2}\.\s)/).map((s) => s.trim()).filter(Boolean);
+    return bits.length > 1 ? bits : [text];
+  }
+  function splitSentences(text, size = 4) {
+    const sentences = text.match(/[^.!?。]+[.!?。]+(?:["”']+)?\s*|[^.!?。]+$/g) || [text];
+    const clean = sentences.map((s) => s.trim()).filter(Boolean);
+    if (clean.length <= size) return [text];
+    const out = [];
+    for (let i = 0; i < clean.length; i += size) out.push(clean.slice(i, i + size).join(" "));
+    return out;
+  }
+  function formatSynopsis(text) {
+    const src = String(text || "").replace(/\r\n/g, "\n").trim();
+    if (!src) return [];
+    const blocks = src.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+    const paras = [];
+    for (const block of blocks) {
+      for (const piece of splitNumbered(block)) {
+        if (piece.length > 400) paras.push(...splitSentences(piece, 4));
+        else paras.push(piece);
+      }
+    }
+    return paras;
+  }
+  function synopsisHtml(text) {
+    return formatSynopsis(text).map((p) => `<p>${esc(p)}</p>`).join("");
+  }
+  function sheetHead(title, orig) {
+    return `<header class="sheet-head">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head-row">
+        <div>
+          <h2>${esc(title)}</h2>
+          ${orig ? `<p class="sheet-orig">${esc(orig)}</p>` : ""}
+        </div>
+        <button class="sheet-x" id="closeSheet" type="button" aria-label="Tutup">✕</button>
+      </div>
+    </header>`;
+  }
+  function refreshSheetActions(id) {
+    const wantBtn = document.querySelector(`#sheetCard [data-want="${id}"]`);
+    const readBtn = document.querySelector(`#sheetCard [data-read="${id}"]`);
+    if (wantBtn) wantBtn.classList.toggle("on-want", S.want.includes(id));
+    if (readBtn) readBtn.classList.toggle("on-read", S.read.includes(id));
+  }
+
   async function openNovel(id, opts = {}) {
     await loadIndex();
     const b = book(id);
@@ -555,26 +657,39 @@
     save();
     const sheet = $("sheet");
     const card = $("sheetCard");
-    card.innerHTML = `<p class="muted">Memuat sinopsis…</p>`;
+    card.classList.add("novel-sheet");
+    card.innerHTML = `${sheetHead(b.title, b.zh)}<div class="sheet-body"><p class="muted">Memuat sinopsis…</p></div>`;
     sheet.classList.add("on");
+    $("closeSheet").onclick = closeSheet;
     const syn = await synopsis(id);
     const want = S.want.includes(id);
     const read = S.read.includes(id);
     card.innerHTML = `
-      <button class="mini" id="closeSheet" type="button">Tutup</button>
-      <h2>${esc(b.title)}</h2>
-      <p class="muted">${esc(b.zh)} · ${esc(b.author)}</p>
-      <p class="meta">${esc(b.genre)} · ${b.pages} halaman · ${b.likes.toLocaleString("id-ID")} suka · ${STATUS[b.status]}</p>
-      <div class="tags">${b.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
-      <div class="syn" id="synText">${esc(syn)}</div>
-      <div class="acts">
-        <button class="mini ${want ? "on-want" : ""}" data-want="${id}" type="button">Ingin Dibaca</button>
-        <button class="mini ${read ? "on-read" : ""}" data-read="${id}" type="button">Sudah Dibaca</button>
+      ${sheetHead(b.title, b.zh)}
+      <div class="sheet-body">
+        <div class="stat-pills">
+          <span class="stat-pill author">${esc(b.author)}</span>
+          <span class="stat-pill pages">${b.pages} hal</span>
+          <span class="stat-pill likes">${b.likes.toLocaleString("id-ID")} suka</span>
+          <span class="stat-pill status">${esc(STATUS[b.status])}</span>
+          <span class="stat-pill genre">${esc(b.genre)}</span>
+        </div>
+        <div class="tags">${tagPills(b)}</div>
+        <section class="syn-card">
+          <h3>Sinopsis Lengkap</h3>
+          <div class="syn" id="synText">${synopsisHtml(syn)}</div>
+        </section>
       </div>
-      <p class="mt8"><a class="btn mint wide" style="display:grid;place-items:center;text-decoration:none" href="${esc(urlOf(b))}" target="_blank" rel="noopener">Baca di 52shuku</a></p>
-      ${opts.bingo ? `<button class="btn gold wide mt8" id="bingoDone" type="button">Centang Selesai (+25 XP)</button>` : ""}
+      <footer class="sheet-foot">
+        <button class="mini ${want ? "on-want" : ""}" data-want="${id}" type="button">♥ Ingin Dibaca</button>
+        <button class="mini ${read ? "on-read" : ""}" data-read="${id}" type="button">✓ Sudah Dibaca</button>
+        <a class="btn mint wide readlink" href="${esc(urlOf(b))}" target="_blank" rel="noopener">Baca di 52shuku →</a>
+        <button class="btn sky wide copy-link" id="copyLink" type="button">Salin Tautan</button>
+        ${opts.bingo ? `<button class="btn gold wide bingo-done" id="bingoDone" type="button">Centang Selesai (+25 XP)</button>` : ""}
+      </footer>
     `;
     $("closeSheet").onclick = closeSheet;
+    $("copyLink").onclick = () => copyNovelLink(urlOf(b), $("copyLink"));
     if (opts.bingo) {
       $("bingoDone").onclick = () => {
         markBingo(opts.bingo.board, opts.bingo.cell);
@@ -582,8 +697,44 @@
       };
     }
   }
+  async function copyNovelLink(url, btn) {
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      const ta = document.createElement("textarea");
+      ta.value = url;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      ta.remove();
+    }
+    if (!ok) return toast("Gagal menyalin tautan");
+    toast("Tautan disalin!");
+    if (btn) {
+      btn.textContent = "✓ Tersalin";
+      clearTimeout(copyNovelLink._t);
+      copyNovelLink._t = setTimeout(() => {
+        if (btn.isConnected) btn.textContent = "Salin Tautan";
+      }, 1400);
+    }
+  }
   function closeSheet() {
     $("sheet").classList.remove("on");
+    $("sheetCard").classList.remove("novel-sheet");
   }
 
   function questHtml() {
@@ -595,8 +746,8 @@
         const got = Math.min(need, S.questProg[id] || 0);
         const done = got >= need;
         const claimed = S.claimed.includes(id);
-        return `<div class="quest-item"><span>${esc(q[1])} · ${got}/${need}</span>
-          <button class="mini" data-claim="${id}" type="button" ${!done || claimed ? "disabled" : ""}>${claimed ? "Sudah" : "Klaim +" + q[2]}</button></div>`;
+        return `<div class="quest-item ${done ? "done" : ""}"><span>${esc(q[1])} · ${got}/${need}</span>
+          <button class="mini claim ${done && !claimed ? "ready" : ""}" data-claim="${id}" type="button" ${!done || claimed ? "disabled" : ""}>${claimed ? "Sudah" : "Klaim +" + q[2]}</button></div>`;
       })
       .join("")}</div>`;
   }
@@ -611,40 +762,56 @@
           .map((s, i) => ({ s, i }))
           .filter((x) => ui.section === "" || x.s[1] === Number(ui.section))
       : [];
+    const filterOn = !!(ui.exclude || ui.section || ui.shelf || ui.sort !== "populer");
+    const ico = {
+      swipe: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 4h8a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zm1 4v2h6V8H8zm0 4v2h4v-2H8z"/></svg>`,
+      bingo: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h6v6h-6v-6z"/></svg>`,
+      gacha: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3 4 8v8l8 5 8-5V8l-8-5zm0 2.2 5.2 3.2L12 11.6 6.8 8.4 12 5.2z"/></svg>`,
+      vs: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 6h7v12H4V6zm9 0h7v12h-7V6zM11 11h2v2h-2v-2z"/></svg>`,
+      wheel: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 2v6l4.5 2.6-.9 1.6L10 12.2V5h2z"/></svg>`,
+      alchemy: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 3h6v2h-1v4.2l4.4 7.3A3 3 0 0 1 15.8 21H8.2a3 3 0 0 1-2.6-4.5L10 9.2V5H9V3zm1.2 8L7.4 16.2c-.3.5 0 1.3.8 1.3h7.6c.8 0 1.1-.8.8-1.3L13.8 11h-3.6z"/></svg>`,
+      map: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 6.5 9 4l6 2.5L20 4v13.5L15 20l-6-2.5L4 20V6.5zM9 6.2v10.1l6 2.5V8.7L9 6.2z"/></svg>`,
+    };
     root.innerHTML = `
-      <input class="search" id="q" placeholder="Cari judul, penulis, atau tag" value="${esc(ui.q)}">
+      <div class="search-row">
+        <input class="search" id="q" placeholder="Cari judul, penulis, atau tag" value="${esc(ui.q)}">
+        <button class="filter-toggle ${ui.filterOpen || filterOn ? "on" : ""}" id="filterToggle" type="button">Filter</button>
+      </div>
       <div class="chips" id="pageChips">
         ${["", "1-100", "101-200", "201-300", "301+"]
-          .map((p) => `<button class="chip ${ui.pages === p ? "on" : ""}" data-pages="${p}" type="button">${p || "Semua hal"}</button>`)
+          .map((p) => `<button class="chip p-${p || "all"} ${ui.pages === p ? "on" : ""}" data-pages="${p}" type="button">${p || "Semua"}</button>`)
           .join("")}
       </div>
-      <input class="exclude mt8" id="exclude" placeholder="Tanpa tag/kata, pisah koma" value="${esc(ui.exclude)}">
-      <div class="row2">
-        <select id="sectionSel">
-          <option value="">28 kategori</option>
-          ${(DATA ? DATA.sections : []).map((s, i) => `<option value="${i}" ${String(ui.section) === String(i) ? "selected" : ""}>${esc(s)}</option>`).join("")}
-        </select>
-        <select id="sortSel">
-          <option value="populer" ${ui.sort === "populer" ? "selected" : ""}>Populer</option>
-          <option value="terbaru" ${ui.sort === "terbaru" ? "selected" : ""}>Terbaru</option>
-          <option value="halaman" ${ui.sort === "halaman" ? "selected" : ""}>Halaman</option>
-        </select>
-      </div>
-      <div class="row2">
-        <select id="shelfSel">
-          <option value="">Semua rak</option>
-          ${shelves.map((x) => `<option value="${x.i}" ${String(ui.shelf) === String(x.i) ? "selected" : ""}>${esc(x.s[0])}</option>`).join("")}
-        </select>
-        <button class="btn ghost" id="resetFilter" type="button">Reset</button>
+      <div class="filter-panel ${ui.filterOpen ? "on" : ""}" id="filterPanel">
+        <input class="exclude" id="exclude" placeholder="Tanpa tag/kata, pisah koma" value="${esc(ui.exclude)}">
+        <div class="row2">
+          <select id="sectionSel">
+            <option value="">28 kategori</option>
+            ${(DATA ? DATA.sections : []).map((s, i) => `<option value="${i}" ${String(ui.section) === String(i) ? "selected" : ""}>${esc(s)}</option>`).join("")}
+          </select>
+          <select id="sortSel">
+            <option value="populer" ${ui.sort === "populer" ? "selected" : ""}>Populer</option>
+            <option value="terbaru" ${ui.sort === "terbaru" ? "selected" : ""}>Terbaru</option>
+            <option value="halaman" ${ui.sort === "halaman" ? "selected" : ""}>Halaman</option>
+          </select>
+        </div>
+        <div class="row2">
+          <select id="shelfSel">
+            <option value="">Semua rak</option>
+            ${shelves.map((x) => `<option value="${x.i}" ${String(ui.shelf) === String(x.i) ? "selected" : ""}>${esc(x.s[0])}</option>`).join("")}
+          </select>
+          <button class="btn ghost" id="resetFilter" type="button">Reset</button>
+        </div>
       </div>
       ${questHtml()}
       <div class="menu">
-        <button class="c1" data-go="bingo" type="button">Bingo 5×5<small>Papan trope 52shuku</small></button>
-        <button class="c2" data-go="gacha" type="button">Gacha Kartu<small>SSR, SR, R</small></button>
-        <button class="c3" data-arcade="vs" type="button">Pilih Mana?<small>Turnamen 16 novel</small></button>
-        <button class="c4" data-arcade="wheel" type="button">Roda Tema<small>12 tema populer</small></button>
-        <button class="c5" data-arcade="alchemy" type="button">Racik Novel<small>Campur 2–3 trope</small></button>
-        <button class="c6" data-arcade="map" type="button">Peta Baca<small>10 stage halaman</small></button>
+        <button class="c7" data-arcade="swipe" type="button"><span class="menu-ico">${ico.swipe}</span><span>Swipe Buku<small>Geser kanan simpan, kiri lewati</small></span></button>
+        <button class="c1" data-go="bingo" type="button"><span class="menu-ico">${ico.bingo}</span><span>Bingo 5×5<small>Papan trope 52shuku</small></span></button>
+        <button class="c2" data-go="gacha" type="button"><span class="menu-ico">${ico.gacha}</span><span>Gacha Kartu<small>SSR, SR, R</small></span></button>
+        <button class="c3" data-arcade="vs" type="button"><span class="menu-ico">${ico.vs}</span><span>Pilih Mana?<small>Turnamen 16 novel</small></span></button>
+        <button class="c4" data-arcade="wheel" type="button"><span class="menu-ico">${ico.wheel}</span><span>Roda Tema<small>12 tema populer</small></span></button>
+        <button class="c5" data-arcade="alchemy" type="button"><span class="menu-ico">${ico.alchemy}</span><span>Racik Novel<small>Campur 2–3 trope</small></span></button>
+        <button class="c6" data-arcade="map" type="button"><span class="menu-ico">${ico.map}</span><span>Peta Baca<small>10 stage halaman</small></span></button>
       </div>
       <div class="list-head"><h2>Daftar Pustaka Utama</h2><span>${ready ? list.length.toLocaleString("id-ID") + " judul" : "Memuat katalog…"}</span></div>
       <div id="catalog">
@@ -659,27 +826,31 @@
       $("q").focus();
       $("q").setSelectionRange(ui.q.length, ui.q.length);
     };
-    $("exclude").onchange = (e) => {
+    $("filterToggle").onclick = () => {
+      ui.filterOpen = !ui.filterOpen;
+      renderBeranda();
+    };
+    if ($("exclude")) $("exclude").onchange = (e) => {
       ui.exclude = e.target.value;
       ui.shown = PAGE;
       renderBeranda();
     };
-    $("sectionSel").onchange = (e) => {
+    if ($("sectionSel")) $("sectionSel").onchange = (e) => {
       ui.section = e.target.value;
       ui.shelf = "";
       ui.shown = PAGE;
       renderBeranda();
     };
-    $("shelfSel").onchange = (e) => {
+    if ($("shelfSel")) $("shelfSel").onchange = (e) => {
       ui.shelf = e.target.value;
       ui.shown = PAGE;
       renderBeranda();
     };
-    $("sortSel").onchange = (e) => {
+    if ($("sortSel")) $("sortSel").onchange = (e) => {
       ui.sort = e.target.value;
       renderBeranda();
     };
-    $("resetFilter").onclick = () => {
+    if ($("resetFilter")) $("resetFilter").onclick = () => {
       ui.q = ui.pages = ui.exclude = ui.section = ui.shelf = "";
       ui.sort = "populer";
       ui.shown = PAGE;
@@ -756,7 +927,7 @@
     const bits = Array.from({ length: 80 }, () => ({
       x: Math.random() * canvas.width,
       y: -20,
-      c: ["#ff5c7c", "#ffb800", "#00bfa5", "#38bdf8", "#8b5cf6"][Math.floor(Math.random() * 5)],
+      c: ["#f43f5e", "#f59e0b", "#14b8a6", "#14b8a6", "#f43f5e"][Math.floor(Math.random() * 5)],
       v: 2 + Math.random() * 4,
       s: 4 + Math.random() * 5,
     }));
@@ -781,15 +952,35 @@
       return;
     }
     const board = currentBoard();
+    let doneCount = 0;
+    for (let i = 0; i < 25; i++) if (S.bingo[bingoKey(ui.bingoBoard, i)]) doneCount++;
+    let lineCount = 0;
+    for (let i = 0; i < 12; i++) if (S.bingoLines[ui.bingoBoard + ":L" + i]) lineCount++;
+    const themeClass = {
+      xianxia: "th-teal",
+      showbiz: "th-coral",
+      reborn: "th-coral",
+      kampus: "th-gold",
+      istana: "th-gold",
+      acak: "th-mint",
+    };
     root.innerHTML = `
-      <div class="panel">
-        <h2>Papan Bingo Novel</h2>
-        <p class="muted">Ketuk sel, pilih novel yang cocok, lalu centang selesai.</p>
+      <div class="panel game-panel bingo-panel">
+        <div class="game-banner bingo-banner">
+          <span class="banner-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h6v6h-6v-6z"/></svg>
+          </span>
+          <div>
+            <h2>Papan Bingo Novel</h2>
+            <p>Ketuk sel, pilih novel, lalu centang selesai.</p>
+          </div>
+          <span class="banner-chip">${doneCount}/25 selesai · ${lineCount} garis</span>
+        </div>
         <div class="board-pick mt8">
           ${Object.entries(BINGO_BOARDS)
-            .map(([k, v]) => `<button class="${ui.bingoBoard === k ? "on" : ""}" data-board="${k}" type="button">${esc(v.name)}</button>`)
+            .map(([k, v]) => `<button class="${themeClass[k]} ${ui.bingoBoard === k ? "on" : ""}" data-board="${k}" type="button">${esc(v.name)}</button>`)
             .join("")}
-          <button class="${ui.bingoBoard === "acak" ? "on" : ""}" data-board="acak" type="button">Papan Acak 5×5</button>
+          <button class="th-mint ${ui.bingoBoard === "acak" ? "on" : ""}" data-board="acak" type="button">Papan Acak 5×5</button>
         </div>
         ${ui.bingoBoard === "acak" ? `<button class="btn ghost wide mt8" id="reshuffle" type="button">Acak ulang papan</button>` : ""}
       </div>
@@ -825,6 +1016,7 @@
     const cell = board.cells[i];
     const list = cellMatches(cell).slice(0, 30);
     const card = $("sheetCard");
+    card.classList.remove("novel-sheet");
     $("sheet").classList.add("on");
     card.innerHTML = `<button class="mini" id="closeSheet" type="button">Tutup</button>
       <h2>${esc(cell[0])}</h2>
@@ -861,7 +1053,7 @@
       const y = oy + r * (size + 12);
       const done = !!S.bingo[bingoKey(ui.bingoBoard, i)];
       ctx.fillStyle = done ? "#d8f8f2" : "#ffffff";
-      ctx.strokeStyle = done ? "#00bfa5" : "#cfe0f2";
+      ctx.strokeStyle = done ? "#14b8a6" : "#cfe0f2";
       ctx.lineWidth = 6;
       roundRect(ctx, x, y, size, size, 18);
       ctx.fill();
@@ -948,8 +1140,17 @@
     }
     const pool = gachaPool();
     root.innerHTML = `
-      <div class="panel">
-        <h2>Gacha Kartu Novel</h2>
+      <div class="panel game-panel gacha-panel">
+        <div class="game-banner gacha-banner">
+          <span class="banner-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.8 14.4 8l5.6.5-4.2 3.7 1.3 5.5L12 14.8 6.9 17.7l1.3-5.5L4 8.5 9.6 8 12 2.8z"/></svg>
+          </span>
+          <div>
+            <h2>Gacha Kartu Novel</h2>
+            <p>Tarik kartu dari katalog 52shuku.</p>
+          </div>
+          <span class="banner-chip">${pool.length.toLocaleString("id-ID")} novel</span>
+        </div>
         <div class="row2">
           <select id="gShelf"><option value="">Semua rak</option>${DATA.shelves.map((s, i) => `<option value="${i}" ${String(ui.gachaShelf) === String(i) ? "selected" : ""}>${esc(s[0])}</option>`).join("")}</select>
           <select id="gPages">
@@ -958,13 +1159,21 @@
           </select>
         </div>
         <input class="exclude mt8" id="gEx" placeholder="Tanpa tag/kata" value="${esc(ui.gachaExclude)}">
-        <label class="quest-item mt8"><span>Mode Blind Date</span><input id="blind" type="checkbox" ${ui.blind ? "checked" : ""}></label>
-        <p class="muted">${pool.length.toLocaleString("id-ID")} novel di kolam tarikan${ui.gachaKeys ? " · tema aktif" : ""}</p>
-        ${ui.gachaKeys ? `<button class="btn ghost wide" id="clearGachaTheme" type="button">Hapus tema</button>` : ""}
-        <button class="btn violet wide" id="pullBtn" type="button">Tarik Kartu</button>
-        <button class="btn ghost wide mt8" id="albumBtn" type="button">Album Koleksi (${S.album.length})</button>
+        <label class="blind-card mt8 ${ui.blind ? "on" : ""}">
+          <span><b>Mode Blind Date</b><small>Sembunyikan judul sampai kartu dibalik</small></span>
+          <input id="blind" type="checkbox" ${ui.blind ? "checked" : ""}>
+        </label>
+        ${ui.gachaKeys ? `<button class="btn ghost wide mt8" id="clearGachaTheme" type="button">Hapus tema</button>` : ""}
+        <button class="btn violet wide pull-glow" id="pullBtn" type="button">Tarik Kartu</button>
+        <button class="btn album-btn wide mt8" id="albumBtn" type="button">Album Koleksi (${S.album.length})</button>
       </div>
-      <div class="gacha-stage" id="gachaStage"><p class="muted">Tekan Tarik Kartu.</p></div>
+      <div class="gacha-stage" id="gachaStage">
+        <div class="mystery-card" aria-hidden="true">
+          <div class="mystery-gem">◆</div>
+          <b>Kartu Misteri</b>
+          <small>Tekan Tarik Kartu</small>
+        </div>
+      </div>
     `;
     $("gShelf").onchange = (e) => {
       ui.gachaShelf = e.target.value;
@@ -980,6 +1189,7 @@
     };
     $("blind").onchange = (e) => {
       ui.blind = e.target.checked;
+      e.target.closest(".blind-card").classList.toggle("on", ui.blind);
     };
     $("albumBtn").onclick = () => {
       ui.albumTab = true;
@@ -1029,6 +1239,217 @@
     }
   }
 
+  function swipePool() {
+    const seen = new Set(ui.swipeSeen);
+    const saved = new Set(S.want);
+    return shuffle(
+      filtered({
+        q: "",
+        pages: ui.swipePages,
+        exclude: ui.swipeExclude,
+        section: ui.swipeSection,
+        shelf: ui.swipeShelf,
+        sort: "populer",
+      }).filter((b) => !saved.has(b.id) && !seen.has(b.id))
+    );
+  }
+  function rebuildSwipeDeck(keepSeen) {
+    if (!keepSeen) ui.swipeSeen = [];
+    ui.swipeDeck = swipePool().map((b) => b.id);
+    ui.swipePos = 0;
+    ui.swipeReady = true;
+  }
+  function currentSwipeBook() {
+    const id = ui.swipeDeck[ui.swipePos];
+    return id == null ? null : book(id);
+  }
+  function swipeCardHtml(b, extraClass) {
+    if (!b) return "";
+    const tags = (b.tags || []).slice(0, 4).map((t) => `<span class="tag">${esc(t)}</span>`).join("");
+    return `<article class="swipe-card ${extraClass}" data-swipe-id="${b.id}">
+      <span class="stamp save">SIMPAN</span>
+      <span class="stamp skip">LEWATI</span>
+      <h3 class="ttl">${esc(b.title)}</h3>
+      <p class="meta">${esc(b.author)} · ${b.pages} hal · ${Number(b.likes).toLocaleString("id-ID")} suka</p>
+      <div class="tags">${tags}</div>
+      <p class="teaser">${esc(teaser(b.id))}</p>
+    </article>`;
+  }
+  function renderSwipe(root, back) {
+    if (!ui.swipeReady) rebuildSwipeDeck(false);
+    const shelves = DATA.shelves
+      .map((s, i) => ({ s, i }))
+      .filter((x) => ui.swipeSection === "" || x.s[1] === Number(ui.swipeSection));
+    const current = currentSwipeBook();
+    const nextId = ui.swipeDeck[ui.swipePos + 1];
+    const next = nextId == null ? null : book(nextId);
+    const left = Math.max(0, ui.swipeDeck.length - ui.swipePos);
+    root.innerHTML = `${back}
+      <div class="swipe-filters">
+        <div class="row2">
+          <select id="swipeSection">
+            <option value="">28 kategori</option>
+            ${DATA.sections.map((s, i) => `<option value="${i}" ${String(ui.swipeSection) === String(i) ? "selected" : ""}>${esc(s)}</option>`).join("")}
+          </select>
+          <select id="swipeShelf">
+            <option value="">Semua rak</option>
+            ${shelves.map((x) => `<option value="${x.i}" ${String(ui.swipeShelf) === String(x.i) ? "selected" : ""}>${esc(x.s[0])}</option>`).join("")}
+          </select>
+        </div>
+        <div class="chips" id="swipePages">
+          ${["", "1-100", "101-200", "201-300", "301+"]
+            .map((p) => `<button class="chip ${ui.swipePages === p ? "on" : ""}" data-swipe-pages="${p}" type="button">${p ? p : "Semua"}</button>`)
+            .join("")}
+        </div>
+        <input class="exclude" id="swipeExclude" placeholder="Tanpa tag/kata" value="${esc(ui.swipeExclude)}">
+      </div>
+      <div class="swipe-meta">
+        <span class="muted" id="swipeLeft">${left.toLocaleString("id-ID")} kartu tersisa</span>
+        <button class="mini" id="reshuffleSwipe" type="button">Kocok Ulang</button>
+      </div>
+      <div class="deck" id="swipeDeck">
+        ${
+          current
+            ? `${swipeCardHtml(next, "back")}${swipeCardHtml(current, "top")}`
+            : `<div class="swipe-empty"><div><b>Dek habis</b><p class="muted">Semua kartu di saringan ini sudah dilihat atau disimpan.</p><button class="btn mint" id="reshuffleEmpty" type="button">Kocok Ulang</button></div></div>`
+        }
+      </div>
+      <div class="swipe-actions">
+        <button class="skip" id="swipeSkip" type="button" ${current ? "" : "disabled"}>✕ Lewati</button>
+        <button class="undo" id="swipeUndo" type="button" ${ui.swipeHist.length ? "" : "disabled"}>↩ Urungkan</button>
+        <button class="syn" id="swipeSyn" type="button" ${current ? "" : "disabled"}>📖 Sinopsis</button>
+        <button class="save" id="swipeSave" type="button" ${current ? "" : "disabled"}>♥ Simpan</button>
+      </div>`;
+    $("arcadeBack").onclick = () => {
+      ui.arcade = "";
+      renderArcade();
+    };
+    $("swipeSection").onchange = (e) => {
+      ui.swipeSection = e.target.value;
+      ui.swipeShelf = "";
+      ui.swipeHist = [];
+      rebuildSwipeDeck(false);
+      renderArcade();
+    };
+    $("swipeShelf").onchange = (e) => {
+      ui.swipeShelf = e.target.value;
+      ui.swipeHist = [];
+      rebuildSwipeDeck(false);
+      renderArcade();
+    };
+    root.querySelectorAll("[data-swipe-pages]").forEach((btn) => {
+      btn.onclick = () => {
+        ui.swipePages = btn.dataset.swipePages;
+        ui.swipeHist = [];
+        rebuildSwipeDeck(false);
+        renderArcade();
+      };
+    });
+    $("swipeExclude").onchange = (e) => {
+      ui.swipeExclude = e.target.value;
+      ui.swipeHist = [];
+      rebuildSwipeDeck(false);
+      renderArcade();
+    };
+    const reshuffle = () => {
+      rebuildSwipeDeck(false);
+      ui.swipeHist = [];
+      renderArcade();
+    };
+    $("reshuffleSwipe").onclick = reshuffle;
+    if ($("reshuffleEmpty")) $("reshuffleEmpty").onclick = reshuffle;
+    if ($("swipeSkip")) $("swipeSkip").onclick = () => commitSwipe("skip");
+    if ($("swipeSave")) $("swipeSave").onclick = () => commitSwipe("save");
+    if ($("swipeUndo")) $("swipeUndo").onclick = undoSwipe;
+    if ($("swipeSyn")) $("swipeSyn").onclick = () => {
+      const b = currentSwipeBook();
+      if (b) openNovel(b.id);
+    };
+    bindSwipeDrag();
+  }
+  function bindSwipeDrag() {
+    const card = document.querySelector("#swipeDeck .swipe-card.top");
+    if (!card) return;
+    let startX = 0;
+    let dx = 0;
+    let dragging = false;
+    const saveStamp = card.querySelector(".stamp.save");
+    const skipStamp = card.querySelector(".stamp.skip");
+    const paint = () => {
+      const rot = dx / 18;
+      card.style.transform = `translateX(${dx}px) rotate(${rot}deg)`;
+      saveStamp.style.opacity = String(Math.max(0, Math.min(1, dx / 80)));
+      skipStamp.style.opacity = String(Math.max(0, Math.min(1, -dx / 80)));
+    };
+    const end = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (dx > 80) commitSwipe("save");
+      else if (dx < -80) commitSwipe("skip");
+      else {
+        card.style.transition = "transform 0.18s ease";
+        card.style.transform = "";
+        saveStamp.style.opacity = "0";
+        skipStamp.style.opacity = "0";
+      }
+    };
+    card.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      startX = e.clientX;
+      dx = 0;
+      card.setPointerCapture(e.pointerId);
+      card.style.transition = "none";
+    });
+    card.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      dx = e.clientX - startX;
+      paint();
+    });
+    card.addEventListener("pointerup", end);
+    card.addEventListener("pointercancel", end);
+  }
+  function commitSwipe(action) {
+    const b = currentSwipeBook();
+    if (!b || commitSwipe._busy) return;
+    commitSwipe._busy = true;
+    const card = document.querySelector("#swipeDeck .swipe-card.top");
+    if (card) card.classList.add(action === "save" ? "fly-right" : "fly-left");
+    const alreadyWant = S.want.includes(b.id);
+    let xp = 0;
+    let quest = false;
+    if (action === "save" && !alreadyWant) {
+      S.want.push(b.id);
+      bumpQuest("want1");
+      quest = true;
+      xp = 5;
+      addXp(5, "Swipe simpan");
+    } else {
+      save();
+    }
+    ui.swipeSeen.push(b.id);
+    ui.swipeHist.push({ id: b.id, action, addedWant: action === "save" && !alreadyWant, xp, quest });
+    ui.swipePos += 1;
+    setTimeout(() => {
+      commitSwipe._busy = false;
+      if (ui.arcade === "swipe") renderArcade();
+    }, 180);
+  }
+  function undoSwipe() {
+    const last = ui.swipeHist.pop();
+    if (!last) return;
+    ui.swipeSeen = ui.swipeSeen.filter((id) => id !== last.id);
+    if (ui.swipePos > 0) ui.swipePos -= 1;
+    if (ui.swipeDeck[ui.swipePos] !== last.id) {
+      ui.swipeDeck.splice(ui.swipePos, 0, last.id);
+    }
+    if (last.addedWant) S.want = S.want.filter((id) => id !== last.id);
+    if (last.quest) S.questProg.want1 = Math.max(0, (S.questProg.want1 || 0) - 1);
+    if (last.xp) S.xp = Math.max(0, S.xp - last.xp);
+    save();
+    toast("Swipe diurungkan");
+    renderArcade();
+  }
+
   function renderArcade() {
     const root = $("view-arcade");
     if (!DATA) {
@@ -1037,17 +1458,19 @@
     }
     if (!ui.arcade) {
       root.innerHTML = `<div class="arcade-grid">
-        <button class="c1" style="background:#ff5c7c;box-shadow:0 4px 0 #d93d5d" data-arcade="vs" type="button">Pilih Mana?<small>Turnamen 16 novel sampai juara</small></button>
-        <button style="background:#38bdf8;box-shadow:0 4px 0 #1d9ad4" data-arcade="wheel" type="button">Roda Putar Tema<small>12 tema, langsung dapat daftar novel</small></button>
-        <button style="background:#8b5cf6;box-shadow:0 4px 0 #6d3ee0" data-arcade="alchemy" type="button">Racik Novel<small>Campur 2–3 trope</small></button>
-        <button style="background:#00bfa5;box-shadow:0 4px 0 #009688" data-arcade="map" type="button">Peta Petualangan Baca<small>10 stage dari pendek ke epik</small></button>
-        <button style="background:#ffb800;color:#5a3d00;box-shadow:0 4px 0 #d49600" data-arcade="guess" type="button">Tebak Genre<small>Cuplikan sinopsis, 4 pilihan</small></button>
-        <button style="background:#ff8a3d;box-shadow:0 4px 0 #d86a22" data-arcade="gem" type="button">Peti Hidden Gem<small>Novel yang jarang dilirik</small></button>
-        <button style="background:#ff5c7c;box-shadow:0 4px 0 #d93d5d" data-arcade="fortune" type="button">Kapsul Buku Keberuntungan<small>Satu kapsul per hari, plus ekstra</small></button>
+        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="swipe" type="button">Swipe Buku<small>Geser kartu ala Tinder: simpan atau lewati</small></button>
+        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="vs" type="button">Pilih Mana?<small>Turnamen 16 novel sampai juara</small></button>
+        <button style="background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706" data-arcade="wheel" type="button">Roda Putar Tema<small>12 tema, langsung dapat daftar novel</small></button>
+        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="alchemy" type="button">Racik Novel<small>Campur 2–3 trope</small></button>
+        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="map" type="button">Peta Petualangan Baca<small>10 stage dari pendek ke epik</small></button>
+        <button style="background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706" data-arcade="guess" type="button">Tebak Genre<small>Cuplikan sinopsis, 4 pilihan</small></button>
+        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="gem" type="button">Peti Hidden Gem<small>Novel yang jarang dilirik</small></button>
+        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="fortune" type="button">Kapsul Buku Keberuntungan<small>Satu kapsul per hari, plus ekstra</small></button>
       </div>`;
       return;
     }
     const back = `<button class="mini" id="arcadeBack" type="button">Kembali ke Arcade</button>`;
+    if (ui.arcade === "swipe") return renderSwipe(root, back);
     if (ui.arcade === "vs") return renderVs(root, back);
     if (ui.arcade === "wheel") return renderWheel(root, back);
     if (ui.arcade === "alchemy") return renderAlchemy(root, back);
@@ -1079,7 +1502,7 @@
         renderArcade();
       };
       $("vsStart").classList.add("btn");
-      $("vsStart").style.background = "#ff5c7c";
+      $("vsStart").style.background = "#f43f5e";
       return;
     }
     if (VS.champ) {
@@ -1148,7 +1571,7 @@
     const ctx = c.getContext("2d");
     const cx = 140, cy = 140, r = 128;
     ctx.clearRect(0, 0, 280, 280);
-    const colors = ["#ff5c7c", "#ffb800", "#00bfa5", "#38bdf8", "#8b5cf6", "#ff8a3d"];
+    const colors = ["#f43f5e", "#f59e0b", "#14b8a6", "#14b8a6", "#f43f5e", "#f59e0b"];
     WHEEL.forEach((w, i) => {
       const a0 = angle + (i * Math.PI * 2) / 12;
       const a1 = angle + ((i + 1) * Math.PI * 2) / 12;
@@ -1287,6 +1710,7 @@
     const st = STAGES[n - 1];
     const list = BOOKS.filter((b) => b.pages >= st[2] && b.pages <= st[3]).slice(0, 12);
     $("sheet").classList.add("on");
+    $("sheetCard").classList.remove("novel-sheet");
     $("sheetCard").innerHTML = `<button class="mini" id="closeSheet" type="button">Tutup</button>
       <h2>Stage ${n}: ${esc(st[1])}</h2>
       ${list.map((b) => cardHtml(b, `<button class="mini" data-cleared="${n}" data-book="${b.id}" type="button">Tandai stage</button>`)).join("")}`;
@@ -1422,15 +1846,26 @@
     const want = S.want.map((id) => book(id)).filter(Boolean);
     const read = S.read.map((id) => book(id)).filter(Boolean);
     root.innerHTML = `
-      <div class="panel">
-        <h2>Kartu Pembaca</h2>
-        <p><b>Lv. ${info.lv} ${esc(info.name)}</b> · ${S.xp} XP</p>
-        <p class="muted">${S.read.length} sudah dibaca · ${S.want.length} ingin dibaca · ${S.album.length} kartu</p>
-        <button class="btn gold wide mt8" id="dlProfil" type="button">Unduh Kartu Profil (PNG)</button>
+      <div class="profile-banner">
+        <div class="profile-top">
+          <span class="rank-emblem" aria-hidden="true">Lv.${info.lv}</span>
+          <div>
+            <h2>Kartu Pembaca</h2>
+            <p>${esc(info.name)} · ${S.xp} XP</p>
+          </div>
+        </div>
+        <div class="xp profile-xp" aria-hidden="true"><i style="width:${info.pct}%"></i></div>
+        <div class="profile-stats">
+          <div class="pstat coral"><b>${S.want.length}</b><span>Ingin Dibaca</span></div>
+          <div class="pstat mint"><b>${S.read.length}</b><span>Sudah Dibaca</span></div>
+          <div class="pstat coral"><b>${S.album.length}</b><span>Kartu Gacha</span></div>
+          <div class="pstat gold"><b>${S.badges.length}</b><span>Lencana</span></div>
+        </div>
+        <button class="btn gold wide profile-dl" id="dlProfil" type="button">Unduh Kartu Profil (PNG)</button>
       </div>
       ${questHtml()}
       <div class="panel"><h2>Lencana</h2>
-        <div class="tags">${BADGES.map((b) => `<span class="tag" style="${S.badges.includes(b[0]) ? "" : "opacity:.4"}">${esc(b[1])}</span>`).join("")}</div>
+        <div class="tags badge-show">${BADGES.map((b) => `<span class="tag ${S.badges.includes(b[0]) ? "got" : "lock"}">${esc(b[1])}</span>`).join("")}</div>
       </div>
       <div class="panel"><h2>Ingin Dibaca</h2>${want.slice(0, 12).map((b) => cardHtml(b)).join("") || `<p class="muted">Rak masih kosong.</p>`}</div>
       <div class="panel"><h2>Sudah Dibaca</h2>${read.slice(0, 12).map((b) => cardHtml(b)).join("") || `<p class="muted">Belum ada yang ditandai.</p>`}</div>
@@ -1445,7 +1880,7 @@
     const ctx = c.getContext("2d");
     ctx.fillStyle = "#f8fbff";
     ctx.fillRect(0, 0, 900, 1200);
-    ctx.fillStyle = "#ff5c7c";
+    ctx.fillStyle = "#f43f5e";
     ctx.fillRect(0, 0, 900, 180);
     ctx.fillStyle = "#fff";
     ctx.font = "bold 48px sans-serif";
@@ -1509,6 +1944,7 @@
     if (want) {
       e.stopPropagation();
       toggleWant(Number(want.dataset.want));
+      refreshSheetActions(Number(want.dataset.want));
       go(ui.view);
       return;
     }
@@ -1516,6 +1952,7 @@
     if (read) {
       e.stopPropagation();
       toggleRead(Number(read.dataset.read));
+      refreshSheetActions(Number(read.dataset.read));
       go(ui.view);
       return;
     }

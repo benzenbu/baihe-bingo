@@ -150,8 +150,15 @@ def main() -> None:
         title_zh = (novel.get("title_zh") or "").strip()
         author = short_author(novel.get("author_ref") or "", novel.get("author_zh") or "")
         genre = (novel.get("genre_ref") or "Lainnya").strip() or "Lainnya"
-        tag_list = novel.get("tags_ref") or novel.get("tags_id") or []
-        tag_ids = [intern(str(t).strip(), tags, tag_ix) for t in tag_list if str(t).strip()]
+        tag_list = []
+        seen_tags = set()
+        for raw in list(novel.get("tags_ref") or []) + list(novel.get("tags_id") or []):
+            label = str(raw).strip()
+            key = label.lower()
+            if label and key not in seen_tags:
+                seen_tags.add(key)
+                tag_list.append(label)
+        tag_ids = [intern(t, tags, tag_ix) for t in tag_list]
         shelf_ids = [shelf_ix[s] for s in (novel.get("shelves") or []) if s in shelf_ix]
         url = novel.get("url") or ""
         path = url.replace("https://www.52shuku.net", "")
@@ -220,7 +227,7 @@ def main() -> None:
                 "l": b[4],
                 "s": b[5],
                 "g": genres[b[6]],
-                "tg": [tags[t] for t in b[7][:4]],
+                "tg": [tags[t] for t in b[7][:8]],
                 "u": b[9],
                 "e": teasers[i],
             }
