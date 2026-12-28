@@ -257,6 +257,7 @@
     guess: null,
     wheelAngle: 0,
     wheelSpinning: false,
+    arcadeCat: "semua",
   };
 
   let DATA = null;
@@ -285,6 +286,8 @@
     fortuneId: null,
     fortuneMsg: "",
     hlBest: 0,
+    thickBest: 0,
+    dicePos: 1,
     quizTitle: "",
     stats: { open: 0, gacha: 0, wheel: 0, gem: 0 },
   });
@@ -1861,6 +1864,263 @@
     };
   }
 
+  function pageBand(pages) {
+    if (pages <= 100) return "1-100";
+    if (pages <= 200) return "101-200";
+    if (pages <= 300) return "201-300";
+    return "301+";
+  }
+  function sharedTags(a, b) {
+    const set = new Set((a.tags || []).map((t) => t.toLowerCase()));
+    return (b.tags || []).filter((t) => set.has(t.toLowerCase())).length;
+  }
+  function authorMap() {
+    if (authorMap._m) return authorMap._m;
+    const map = new Map();
+    BOOKS.forEach((b) => {
+      if (!map.has(b.author)) map.set(b.author, []);
+      map.get(b.author).push(b);
+    });
+    authorMap._m = map;
+    return map;
+  }
+
+  const DICE_TILES = [
+    "Mulai", "Novel <100", "Aman", "Genre acak", "Peti XP",
+    "Trope acak", "Aman", "Novel <100", "Genre acak", "Peti XP",
+    "Aman", "Trope acak", "Novel <100", "Genre acak", "Peti XP",
+    "Aman", "Trope acak", "Novel <100", "Genre acak", "Finish",
+  ];
+  let DICE = { roll: 0, picks: [], need: false };
+  function diceChallenge(tile) {
+    const label = DICE_TILES[tile - 1];
+    if (label === "Novel <100") return BOOKS.filter((b) => b.pages < 100);
+    if (label === "Genre acak") {
+      const g = pick(DATA.genres);
+      DICE.note = "Genre: " + g;
+      return BOOKS.filter((b) => b.genre === g);
+    }
+    if (label === "Trope acak") {
+      const t = pick(DATA.tags);
+      DICE.note = "Trope: " + t;
+      return BOOKS.filter((b) => b.tags.includes(t));
+    }
+    return [];
+  }
+  function renderDice(root, back) {
+    const pos = Math.min(20, Math.max(1, S.dicePos || 1));
+    root.innerHTML = `${back}<div class="panel">
+        <h2>Dadu Petualangan</h2>
+        <p class="muted">Petak ${pos} / 20${DICE.roll ? " · dadu " + DICE.roll : ""}</p>
+        <div class="dice-board">${DICE_TILES.map((label, i) => `<div class="dice-tile ${pos === i + 1 ? "on" : ""}"><b>${i + 1}</b><span>${esc(label)}</span></div>`).join("")}</div>
+        <button class="btn wide" id="rollDice" type="button" ${pos >= 20 || DICE.need ? "disabled" : ""}>Lempar dadu</button>
+        ${pos >= 20 ? `<p><b>Sampai finish!</b> Petualangan selesai.</p><button class="btn gold wide" id="diceReset" type="button">Main lagi</button>` : ""}
+      </div>
+      ${DICE.need ? `<div class="panel"><h2>Tantangan: ${esc(DICE_TILES[pos - 1])}</h2><p class="muted">${esc(DICE.note || "Pilih 1 novel yang cocok.")}</p>${DICE.picks.map((b) => cardHtml(b, `<button class="mini" data-dice-pick="${b.id}" type="button">Pilih</button>`)).join("")}</div>` : ""}`;
+    bindArcadeBack();
+    if ($("rollDice")) $("rollDice").onclick = () => {
+      const roll = 1 + Math.floor(Math.random() * 6);
+      DICE.roll = roll;
+      S.dicePos = Math.min(20, pos + roll);
+      const label = DICE_TILES[S.dicePos - 1];
+      if (label === "Peti XP") addXp(10, "Peti dadu");
+      if (["Novel <100", "Genre acak", "Trope acak"].includes(label)) {
+        const pool = diceChallenge(S.dicePos);
+        DICE.picks = uniquePick(pool.length ? pool : BOOKS, 3);
+        DICE.need = true;
+      } else {
+        DICE.need = false;
+        DICE.picks = [];
+      }
+      if (S.dicePos >= 20) addXp(25, "Finish dadu");
+      save();
+      renderArcade();
+    };
+    root.querySelectorAll("[data-dice-pick]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        DICE.need = false;
+        DICE.picks = [];
+        addXp(6, "Tantangan dadu");
+        renderArcade();
+      };
+    });
+    if ($("diceReset")) $("diceReset").onclick = () => {
+      S.dicePos = 1;
+      DICE = { roll: 0, picks: [], need: false };
+      save();
+      renderArcade();
+    };
+  }
+
+  let THICK = null;
+  function renderThick(root, back) {
+    if (!THICK) THICK = { book: pick(BOOKS), streak: 0, answered: false };
+    const b = THICK.book;
+    root.innerHTML = `${back}<div class="panel">
+        <h2>Tebak Tebal Buku</h2>
+        <p class="muted">Streak ${THICK.streak} · Terbaik ${S.thickBest || 0}</p>
+        <h3>${esc(b.title)}</h3>
+        <div class="tags">${tagPills(b)}</div>
+        <p class="teaser">${esc(teaser(b.id))}</p>
+        <p class="muted">Halaman disembunyikan.</p>
+        <div class="chips">${["1-100", "101-200", "201-300", "301+"].map((p) => `<button class="chip" data-thick="${p}" type="button">${p} hal</button>`).join("")}</div>
+      </div>`;
+    bindArcadeBack();
+    root.querySelectorAll("[data-thick]").forEach((btn) => {
+      btn.onclick = () => {
+        const ok = btn.dataset.thick === pageBand(b.pages);
+        if (ok) {
+          THICK.streak += 1;
+          if (THICK.streak > (S.thickBest || 0)) S.thickBest = THICK.streak;
+          addXp(10, "Tebal tepat");
+        } else {
+          toast("Belum tepat. Buku ini " + b.pages + " hal.");
+          THICK.streak = 0;
+          save();
+        }
+        THICK.book = pick(BOOKS);
+        renderArcade();
+      };
+    });
+  }
+
+  let DUEL = null;
+  async function startDuel() {
+    const pair = uniquePick(BOOKS, 2);
+    const syns = await Promise.all(pair.map((b) => synopsis(b.id)));
+    DUEL = {
+      a: pair[0],
+      b: pair[1],
+      sa: syns[0].replace(/\s+/g, " ").slice(0, 280) + "…",
+      sb: syns[1].replace(/\s+/g, " ").slice(0, 280) + "…",
+      pick: null,
+    };
+  }
+  function renderDuel(root, back) {
+    if (!DUEL) {
+      root.innerHTML = `${back}<div class="panel"><h2>Duel Sinopsis</h2><p class="muted">Menyiapkan dua sinopsis…</p></div>`;
+      bindArcadeBack();
+      startDuel().then(() => {
+        if (ui.arcade === "duel") renderArcade();
+      });
+      return;
+    }
+    const reveal = DUEL.pick != null;
+    root.innerHTML = `${back}<div class="panel"><h2>Duel Sinopsis</h2><p class="muted">Judul dan suka disembunyikan sampai kamu memilih.</p></div>
+      <div class="duel-grid">
+        <button class="duel-card ${DUEL.pick === "a" ? "on" : ""}" data-duel="a" type="button"><b>${reveal ? esc(DUEL.a.title) : "Sinopsis A"}</b><p>${esc(DUEL.sa)}</p>${reveal ? `<small>${DUEL.a.pages} hal · ${DUEL.a.likes.toLocaleString("id-ID")} suka</small>` : ""}</button>
+        <button class="duel-card ${DUEL.pick === "b" ? "on" : ""}" data-duel="b" type="button"><b>${reveal ? esc(DUEL.b.title) : "Sinopsis B"}</b><p>${esc(DUEL.sb)}</p>${reveal ? `<small>${DUEL.b.pages} hal · ${DUEL.b.likes.toLocaleString("id-ID")} suka</small>` : ""}</button>
+      </div>
+      ${reveal ? `<div class="row2 mt8"><button class="btn" data-open="${DUEL.a.id}" type="button">Buka A</button><button class="btn gold" data-open="${DUEL.b.id}" type="button">Buka B</button></div>
+        <button class="btn ghost wide mt8" id="duelAgain" type="button">Duel baru</button>` : ""}`;
+    bindArcadeBack();
+    root.querySelectorAll("[data-duel]").forEach((btn) => {
+      btn.onclick = () => {
+        if (DUEL.pick) return;
+        DUEL.pick = btn.dataset.duel;
+        addXp(8, "Duel sinopsis");
+        renderArcade();
+      };
+    });
+    if ($("duelAgain")) $("duelAgain").onclick = () => {
+      DUEL = null;
+      renderArcade();
+    };
+  }
+
+  let CHAIN = [];
+  function chainNext(seed) {
+    return BOOKS.filter((b) => b.id !== seed.id && !CHAIN.some((x) => x.id === b.id) && sharedTags(seed, b) >= 2)
+      .sort((a, b) => sharedTags(seed, b) - sharedTags(seed, a) || b.likes - a.likes)
+      .slice(0, 12);
+  }
+  function renderChain(root, back) {
+    if (!CHAIN.length) {
+      root.innerHTML = `${back}<div class="panel"><h2>Rantai Trope</h2>
+        <p class="muted">Mulai dari 1 novel, lalu sambung yang berbagi minimal 2 tag.</p>
+        <button class="btn wide" id="chainRand" type="button">Mulai acak</button></div>`;
+      bindArcadeBack();
+      $("chainRand").onclick = () => {
+        CHAIN = [pick(BOOKS)];
+        renderArcade();
+      };
+      return;
+    }
+    const last = CHAIN[CHAIN.length - 1];
+    const next = CHAIN.length >= 10 ? [] : uniquePick(chainNext(last), 3);
+    root.innerHTML = `${back}<div class="panel"><h2>Rantai Trope</h2><p class="muted">${CHAIN.length} / 10 buku</p>
+        <button class="btn mint wide" id="chainSave" type="button">Simpan rantai ke Ingin Dibaca</button>
+        <button class="btn ghost wide mt8" id="chainReset" type="button">Mulai ulang</button></div>
+      ${CHAIN.map((b) => cardHtml(b)).join("")}
+      ${next.length ? `<div class="list-head"><h2>Berikutnya</h2></div>${next.map((b) => cardHtml(b, `<button class="mini" data-chain="${b.id}" type="button">Sambung</button>`)).join("")}` : `<p class="muted">Rantai penuh atau tidak ada sambungan.</p>`}`;
+    bindArcadeBack();
+    root.querySelectorAll("[data-chain]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        CHAIN.push(book(Number(btn.dataset.chain)));
+        renderArcade();
+      };
+    });
+    $("chainSave").onclick = () => {
+      CHAIN.forEach((b) => {
+        if (!S.want.includes(b.id)) S.want.push(b.id);
+      });
+      save();
+      toast("Rantai disimpan ke Ingin Dibaca");
+    };
+    $("chainReset").onclick = () => {
+      CHAIN = [];
+      renderArcade();
+    };
+  }
+
+  let AUTHOR = { q: "", name: "" };
+  function renderAuthors(root, back) {
+    const map = authorMap();
+    if (AUTHOR.name && map.has(AUTHOR.name)) {
+      const list = map.get(AUTHOR.name).slice().sort((a, b) => b.likes - a.likes);
+      const likes = list.reduce((n, b) => n + b.likes, 0);
+      const readN = list.filter((b) => S.read.includes(b.id)).length;
+      const pct = Math.round((readN / list.length) * 100);
+      root.innerHTML = `${back}<button class="mini" id="authorBack" type="button">Daftar penulis</button>
+        <div class="panel"><h2>${esc(AUTHOR.name)}</h2>
+        <p class="muted">${list.length} karya · ${likes.toLocaleString("id-ID")} suka</p>
+        <p><b>Penggemar Setia</b> · ${readN}/${list.length} sudah dibaca</p>
+        <div class="xp"><i style="width:${pct}%"></i></div></div>
+        ${list.map((b) => cardHtml(b)).join("")}`;
+      bindArcadeBack();
+      $("authorBack").onclick = () => {
+        AUTHOR.name = "";
+        renderArcade();
+      };
+      return;
+    }
+    const q = AUTHOR.q.trim().toLowerCase();
+    const rows = [...map.entries()]
+      .map(([name, list]) => ({ name, n: list.length, likes: list.reduce((s, b) => s + b.likes, 0) }))
+      .filter((r) => !q || r.name.toLowerCase().includes(q))
+      .sort((a, b) => b.n - a.n || b.likes - a.likes)
+      .slice(0, 30);
+    root.innerHTML = `${back}<div class="panel"><h2>Koleksi Penulis</h2>
+      <input class="search" id="authorQ" placeholder="Cari penulis" value="${esc(AUTHOR.q)}">
+      <p class="muted">Penulis paling produktif</p></div>
+      ${rows.map((r) => `<button class="author-row" data-author="${esc(r.name)}" type="button"><b>${esc(r.name)}</b><span>${r.n} novel · ${r.likes.toLocaleString("id-ID")} suka</span></button>`).join("")}`;
+    bindArcadeBack();
+    $("authorQ").oninput = (e) => {
+      AUTHOR.q = e.target.value;
+      renderArcade();
+      $("authorQ").focus();
+      $("authorQ").setSelectionRange(AUTHOR.q.length, AUTHOR.q.length);
+    };
+    root.querySelectorAll("[data-author]").forEach((btn) => {
+      btn.onclick = () => {
+        AUTHOR.name = btn.dataset.author;
+        renderArcade();
+      };
+    });
+  }
+
   function renderArcade() {
     const root = $("view-arcade");
     if (!DATA) {
@@ -1868,22 +2128,54 @@
       return;
     }
     if (!ui.arcade) {
-      root.innerHTML = `<div class="arcade-grid">
-        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="swipe" type="button">Swipe Buku<small>Geser kartu ala Tinder: simpan atau lewati</small></button>
-        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="vs" type="button">Pilih Mana?<small>Turnamen 16 novel sampai juara</small></button>
-        <button style="background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706" data-arcade="wheel" type="button">Roda Putar Tema<small>12 tema, langsung dapat daftar novel</small></button>
-        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="alchemy" type="button">Racik Novel<small>Campur 2–3 trope</small></button>
-        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="map" type="button">Peta Petualangan Baca<small>10 stage dari pendek ke epik</small></button>
-        <button style="background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706" data-arcade="guess" type="button">Tebak Genre<small>Cuplikan sinopsis, 4 pilihan</small></button>
-        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="gem" type="button">Peti Hidden Gem<small>Novel yang jarang dilirik</small></button>
-        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="fortune" type="button">Kapsul Buku Keberuntungan<small>Satu kapsul per hari, plus ekstra</small></button>
-        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="tarot" type="button">Ramalan Tarot Buku<small>3 kartu: masa lalu, hari ini, takdir</small></button>
-        <button style="background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706" data-arcade="tier" type="button">Papan Tier List<small>Susun S sampai D, lalu unduh PNG</small></button>
-        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="quiz" type="button">Tes Kepribadian Pembaca<small>7 soal, arketipe, 5 novel cocok</small></button>
-        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="mood" type="button">Apotek Mood Novel<small>Pilih mood dan lama baca</small></button>
-        <button style="background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706" data-arcade="higher" type="button">Tebak Lebih Populer<small>Lebih banyak atau lebih sedikit suka</small></button>
-        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="time" type="button">Mesin Waktu Tahun Rilis<small>Top 10 novel terpopuler per tahun</small></button>
-      </div>`;
+      const modes = [
+        ["swipe", "temukan", "Swipe Buku", "Geser kartu ala Tinder: simpan atau lewati", "teal"],
+        ["wheel", "temukan", "Roda Putar Tema", "12 tema, langsung dapat daftar novel", "gold"],
+        ["alchemy", "temukan", "Racik Novel", "Campur 2–3 trope", "teal"],
+        ["gem", "temukan", "Peti Hidden Gem", "Novel yang jarang dilirik", "coral"],
+        ["mood", "temukan", "Apotek Mood Novel", "Pilih mood dan lama baca", "teal"],
+        ["tarot", "temukan", "Ramalan Tarot Buku", "3 kartu: masa lalu, hari ini, takdir", "gold"],
+        ["time", "temukan", "Mesin Waktu Tahun Rilis", "Top 10 novel terpopuler per tahun", "coral"],
+        ["chain", "temukan", "Rantai Trope", "Sambung novel yang berbagi tag", "teal"],
+        ["authors", "koleksi", "Koleksi Penulis", "Jelajah pengarang dan karyanya", "gold"],
+        ["vs", "kuis", "Pilih Mana?", "Turnamen 16 novel sampai juara", "coral"],
+        ["guess", "kuis", "Tebak Genre", "Cuplikan sinopsis, 4 pilihan", "gold"],
+        ["quiz", "kuis", "Tes Kepribadian Pembaca", "7 soal, arketipe, 5 novel cocok", "coral"],
+        ["higher", "kuis", "Tebak Lebih Populer", "Lebih banyak atau lebih sedikit suka", "gold"],
+        ["thick", "kuis", "Tebak Tebal Buku", "Tebak rentang halaman novel", "teal"],
+        ["duel", "kuis", "Duel Sinopsis", "Pilih sinopsis tanpa melihat judul", "coral"],
+        ["tier", "koleksi", "Papan Tier List", "Susun S sampai D, lalu unduh PNG", "gold"],
+        ["fortune", "koleksi", "Kapsul Buku Keberuntungan", "Satu kapsul per hari, plus ekstra", "coral"],
+        ["map", "koleksi", "Peta Petualangan Baca", "10 stage dari pendek ke epik", "teal"],
+        ["dice", "koleksi", "Dadu Petualangan", "Papan 20 petak dan dadu D6", "gold"],
+      ];
+      const cats = [
+        ["semua", "Semua"],
+        ["temukan", "Temukan Buku"],
+        ["kuis", "Kuis & Tebakan"],
+        ["koleksi", "Kartu & Koleksi"],
+      ];
+      const shown = modes.filter((m) => ui.arcadeCat === "semua" || m[1] === ui.arcadeCat);
+      root.innerHTML = `<div class="chips arcade-cats">${cats
+        .map((c) => `<button class="chip ${ui.arcadeCat === c[0] ? "on" : ""}" data-arcade-cat="${c[0]}" type="button">${c[1]}</button>`)
+        .join("")}</div>
+        <div class="arcade-grid">${shown
+          .map((m) => {
+            const style =
+              m[4] === "gold"
+                ? "background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706"
+                : m[4] === "coral"
+                  ? "background:#f43f5e;box-shadow:0 4px 0 #e11d48"
+                  : "background:#14b8a6;box-shadow:0 4px 0 #0d9488";
+            return `<button style="${style}" data-arcade="${m[0]}" type="button">${m[2]}<small>${m[3]}</small></button>`;
+          })
+          .join("")}</div>`;
+      root.querySelectorAll("[data-arcade-cat]").forEach((btn) => {
+        btn.onclick = () => {
+          ui.arcadeCat = btn.dataset.arcadeCat;
+          renderArcade();
+        };
+      });
       return;
     }
     const back = `<button class="mini" id="arcadeBack" type="button">Kembali ke Arcade</button>`;
@@ -1901,6 +2193,11 @@
     if (ui.arcade === "mood") return renderMood(root, back);
     if (ui.arcade === "higher") return renderHigher(root, back);
     if (ui.arcade === "time") return renderTime(root, back);
+    if (ui.arcade === "dice") return renderDice(root, back);
+    if (ui.arcade === "thick") return renderThick(root, back);
+    if (ui.arcade === "duel") return renderDuel(root, back);
+    if (ui.arcade === "chain") return renderChain(root, back);
+    if (ui.arcade === "authors") return renderAuthors(root, back);
   }
 
   let VS = null;

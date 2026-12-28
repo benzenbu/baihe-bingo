@@ -1162,6 +1162,46 @@ select, .exclude {
   font-weight: 900;
   color: #0f766e;
 }
+.arcade-cats { padding-top: 0; margin-bottom: 8px; }
+.dice-board {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin: 8px 0;
+}
+.dice-tile {
+  min-height: 52px;
+  border: 2px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  padding: 4px;
+  font-size: 9px;
+  font-weight: 800;
+}
+.dice-tile.on { background: #f0fdfa; border-color: #14b8a6; }
+.dice-tile b { display: block; color: #0f766e; }
+.duel-grid { display: grid; gap: 8px; }
+.duel-card {
+  text-align: left;
+  border: 2px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+  padding: 10px;
+  box-shadow: 0 3px 0 #e2e8f0;
+}
+.duel-card.on { border-color: #14b8a6; background: #f0fdfa; }
+.duel-card p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: #334155; }
+.author-row {
+  width: 100%;
+  text-align: left;
+  border: 2px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+.author-row b { display: block; }
+.author-row span { color: #5b6777; font-size: 12px; font-weight: 700; }
 
 @media (min-width: 481px) {
   body { background: #f8fafc; }
