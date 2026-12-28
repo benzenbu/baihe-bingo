@@ -60,15 +60,15 @@ const moved = (a, b) => {
 };
 
 const NEW_GAMES = [
-  ["lorong", "lari_lorong_3d.png"],
-  ["tebas", "tebas_buku_3d.png"],
-  ["basket", "basket_cerita_3d.png"],
-  ["bowling", "bowling_buku_3d.png"],
-  ["golf", "golf_mini_3d.png"],
-  ["ketapel", "ketapel_buku_3d.png"],
-  ["biliar", "biliar_meja_3d.png"],
-  ["lompat", "lompat_batu_3d.png"],
-  ["plinko3d", "plinko_koin_3d.png"],
+  ["lorong", "lari_lorong_3d_bersih.png"],
+  ["tebas", "tebas_buku_3d_bersih.png"],
+  ["basket", "basket_cerita_3d_bersih.png"],
+  ["bowling", "bowling_buku_3d_bersih.png"],
+  ["golf", "golf_mini_3d_bersih.png"],
+  ["ketapel", "ketapel_buku_3d_bersih.png"],
+  ["biliar", "biliar_meja_3d_bersih.png"],
+  ["lompat", "lompat_batu_3d_bersih.png"],
+  ["plinko3d", "plinko_koin_3d_bersih.png"],
 ];
 const OLD_3D = ["pinball", "pinata", "claw", "stack", "cookie", "plinko", "slot", "gasha", "race", "whack", "safe", "soup", "balloon", "catch", "scratch"];
 
@@ -128,6 +128,7 @@ for (const [id, shot] of NEW_GAMES) {
   if (fill.cards) problems.push(id + " prize card covering play");
   if (!fill.drawerHidden) problems.push(id + " reward drawer at start");
   const p0 = await probe();
+  if (!p0 || p0.motes) problems.push(id + " ambient motes still present");
   await page.waitForTimeout(700);
   const p1 = await probe();
   if (!moved(p0, p1)) problems.push(id + " scene static");
@@ -181,11 +182,15 @@ for (const id of OLD_3D) {
   await openGame(id);
   if (!(await playOn()) || !(await chromeHidden())) problems.push(id + " existing not fullscreen");
   const p0 = await probe();
+  if (!p0 || p0.motes) problems.push(id + " ambient motes still present");
   await page.waitForTimeout(650);
   const p1 = await probe();
   if (!moved(p0, p1)) problems.push(id + " existing scene static");
   await page.touchscreen.tap(195, 400);
   await page.waitForTimeout(180);
+  if (id === "pinball" || id === "pinata" || id === "claw") {
+    await page.screenshot({ path: `${OUT}/${id}_3d_bersih.png`, timeout: 60000 });
+  }
   await check(id + "-live");
 }
 

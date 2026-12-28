@@ -160,7 +160,6 @@ class ThreeStage {
     this.pointer = new THREE.Vector2();
     this.running = false;
     this.play = null;
-    this.motes = [];
     this.bits = [];
     this.camBase = { x: 0, y: 2.35, z: 5.6, lx: 0, ly: 1.2, lz: 0 };
     this.squash = [];
@@ -280,7 +279,6 @@ class ThreeStage {
     });
     this.root = null;
     this.actors = {};
-    this.motes = [];
     this.bits = [];
     this.squash = [];
   }
@@ -417,7 +415,6 @@ class ThreeStage {
     }
     this.camera.updateProjectionMatrix();
     this.rememberCam();
-    this.spawnMotes();
 
     const builders = {
       pinball: () => this.buildPinball(),
@@ -1036,20 +1033,6 @@ class ThreeStage {
     };
   }
 
-  spawnMotes() {
-    this.motes = [];
-    for (let i = 0; i < 36; i++) {
-      const mote = new THREE.Mesh(
-        new THREE.SphereGeometry(0.035 + (i % 3) * 0.012, 8, 6),
-        mat([PAL.mint2, PAL.sand2, PAL.white][i % 3], { emissive: PAL.mint2, emissiveIntensity: 0.55, transparent: true, opacity: 0.8 })
-      );
-      mote.position.set((Math.random() - 0.5) * 8, 0.4 + Math.random() * 3.4, (Math.random() - 0.5) * 8);
-      mote.userData.seed = Math.random() * 10;
-      this.scene.add(mote);
-      this.motes.push(mote);
-    }
-  }
-
   juiceBurst(pos, color = PAL.mint2, n = 12) {
     if (!this.scene || !pos) return;
     for (let i = 0; i < n; i++) {
@@ -1247,12 +1230,6 @@ class ThreeStage {
         this.camera.position.z = this.camBase.z + Math.cos(t * 0.55) * 0.06;
       }
     }
-    this.motes.forEach((m, i) => {
-      m.position.y += Math.sin(t * 1.4 + m.userData.seed) * 0.004;
-      m.position.x += Math.cos(t * 0.6 + i) * 0.003;
-      m.rotation.y += 0.02;
-      if (m.position.y > 4.2) m.position.y = 0.3;
-    });
     this.bits = this.bits.filter((bit) => {
       bit.userData.life -= dt;
       bit.userData.vel.y -= 8 * dt;
@@ -1343,13 +1320,12 @@ class ThreeStage {
       pts.push(+obj.position.x.toFixed(3), +obj.position.y.toFixed(3), +obj.position.z.toFixed(3), +(obj.rotation.y || 0).toFixed(3));
     };
     grab(this.camera);
-    this.motes.slice(0, 4).forEach(grab);
     Object.values(this.actors).forEach((v) => {
       if (v && v.position) grab(v);
       if (Array.isArray(v)) v.slice(0, 3).forEach(grab);
     });
     const play = this.play && PLAY_MODES.has(this.mode) ? this.play.probe() : null;
-    return { mode: this.mode, t: this.clock.getElapsedTime(), pts, play, motes: this.motes.length };
+    return { mode: this.mode, t: this.clock.getElapsedTime(), pts, play, motes: 0 };
   }
 }
 
