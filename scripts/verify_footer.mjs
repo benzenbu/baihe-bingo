@@ -61,18 +61,16 @@ if (!/10\.205/.test(catalogCount)) problems.push("catalog count " + catalogCount
 await page.locator("#siteFooter").evaluate((el) => el.scrollIntoView({ block: "start" }));
 await page.waitForTimeout(200);
 const beranda = await footerState();
-if (beranda.display === "none" || beranda.cols !== 4) problems.push("beranda footer missing");
+if (beranda.display === "none" || beranda.cols !== 2) problems.push("beranda footer missing");
+if (!/Tentang Pustaka/.test(beranda.text) || !/Situs Kita/.test(beranda.text)) problems.push("footer columns");
+if (/Daftar Pustaka|Mode & Fitur|1–100 Halaman|Zona Penulis/.test(beranda.text)) problems.push("footer still has removed columns");
 if (!/10\.205 novel GL/.test(beranda.text)) problems.push("footer about copy");
-if (!/Bahasa Indonesia/.test(beranda.text)) problems.push("language pill");
+if ((beranda.text.match(/Bahasa Indonesia/g) || []).length !== 1) problems.push("language pill count");
 if (!/noindex, nofollow/.test(beranda.text)) problems.push("footer privacy note");
+if (!/Pustaka Baihe/.test(beranda.text) || !/52shuku\.net \(GL\)/.test(beranda.text)) problems.push("site links");
 if (beranda.bottom > 844) problems.push("footer cut off " + beranda.bottom);
 await overflow("beranda");
-await page.screenshot({ path: `${OUT}/footer_52shuku_ponsel.png`, timeout: 60000 });
-
-await page.locator('#siteFooter [data-footer-pages="1-100"]').click();
-await page.waitForSelector("#pageChips .chip.on");
-const chip = await page.locator("#pageChips .chip.on").innerText();
-if (chip !== "1-100") problems.push("footer page filter " + chip);
+await page.screenshot({ path: `${OUT}/footer_52shuku_sederhana.png`, timeout: 60000 });
 
 for (const tab of ["bingo", "gacha", "arcade", "profil"]) {
   await page.locator(`.nav button[data-go="${tab}"]`).click();

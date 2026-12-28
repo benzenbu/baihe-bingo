@@ -5268,15 +5268,6 @@
     window.scrollTo(0, 0);
   }
 
-  function openCatalogPages(pages) {
-    ui.q = "";
-    ui.pages = pages || "";
-    ui.shown = PAGE;
-    go("beranda");
-    const catalog = $("catalog");
-    if (catalog) catalog.scrollIntoView({ block: "start" });
-  }
-
   function claimQuest(id) {
     const q = QUEST_POOL.find((x) => x[0] === id);
     const need = id === "open3" ? 3 : 1;
@@ -5289,11 +5280,6 @@
   }
 
   document.addEventListener("click", (e) => {
-    const pageBtn = e.target.closest("[data-footer-pages]");
-    if (pageBtn) {
-      openCatalogPages(pageBtn.dataset.footerPages);
-      return;
-    }
     if (e.target.closest("#footerTop")) {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;

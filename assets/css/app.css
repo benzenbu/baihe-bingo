@@ -240,7 +240,7 @@ a { color: #236B55; }
 @media (min-width: 900px) {
   .app { max-width: 960px; }
   .nav { max-width: 960px; }
-  .footer-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .footer-grid { grid-template-columns: 1fr 1fr; gap: 16px; }
 }
 
 .nav {
