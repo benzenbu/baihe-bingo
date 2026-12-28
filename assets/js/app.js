@@ -249,6 +249,7 @@
     swipeSeen: [],
     swipeHist: [],
     swipeReady: false,
+    playFs: false,
     blind: false,
     albumRar: "",
     albumTab: false,
@@ -393,6 +394,7 @@
     $("xpLabel").textContent = `${S.xp} XP`;
     $("xpBar").style.width = info.pct + "%";
     $("badgeNum").textContent = String(S.badges.length);
+    if ($("gameHudScore") && playModeOn()) $("gameHudScore").textContent = gameHudScore();
   }
 
   function book(id) {
@@ -950,7 +952,7 @@
     const bits = Array.from({ length: 80 }, () => ({
       x: Math.random() * canvas.width,
       y: -20,
-      c: ["#f43f5e", "#f59e0b", "#14b8a6", "#14b8a6", "#f43f5e"][Math.floor(Math.random() * 5)],
+      c: ["#32505C", "#B8A378", "#236B55", "#236B55", "#32505C"][Math.floor(Math.random() * 5)],
       v: 2 + Math.random() * 4,
       s: 4 + Math.random() * 5,
     }));
@@ -999,6 +1001,7 @@
           </div>
           <span class="banner-chip">${doneCount}/25 selesai · ${lineCount} garis</span>
         </div>
+        <button class="btn mint wide play-fs-btn" id="bingoFs" type="button">${ui.playFs ? "Keluar Layar Penuh" : "Main Layar Penuh"}</button>
         <div class="board-pick mt8">
           ${Object.entries(BINGO_BOARDS)
             .map(([k, v]) => `<button class="${themeClass[k]} ${ui.bingoBoard === k ? "on" : ""}" data-board="${k}" type="button">${esc(v.name)}</button>`)
@@ -1033,6 +1036,13 @@
       btn.onclick = () => openBingoCell(Number(btn.dataset.cell));
     });
     $("dlBingo").onclick = downloadBingo;
+    if ($("bingoFs")) {
+      $("bingoFs").onclick = () => {
+        ui.playFs = !ui.playFs;
+        renderBingo();
+      };
+    }
+    syncPlayChrome();
   }
   async function openBingoCell(i) {
     const board = currentBoard();
@@ -1059,9 +1069,9 @@
     c.width = 1080;
     c.height = 1280;
     const ctx = c.getContext("2d");
-    ctx.fillStyle = "#f8fbff";
+    ctx.fillStyle = "#E6EEF1";
     ctx.fillRect(0, 0, 1080, 1280);
-    ctx.fillStyle = "#1c2430";
+    ctx.fillStyle = "#242B2D";
     ctx.font = "bold 48px sans-serif";
     ctx.fillText("Bingo 52shuku", 60, 80);
     ctx.font = "32px sans-serif";
@@ -1075,13 +1085,13 @@
       const x = ox + col * (size + 12);
       const y = oy + r * (size + 12);
       const done = !!S.bingo[bingoKey(ui.bingoBoard, i)];
-      ctx.fillStyle = done ? "#d8f8f2" : "#ffffff";
-      ctx.strokeStyle = done ? "#14b8a6" : "#cfe0f2";
+      ctx.fillStyle = done ? "#E1F2EC" : "#FFFFFF";
+      ctx.strokeStyle = done ? "#236B55" : "#CFDCE2";
       ctx.lineWidth = 6;
       roundRect(ctx, x, y, size, size, 18);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#1c2430";
+      ctx.fillStyle = "#242B2D";
       ctx.font = "bold 22px sans-serif";
       wrapText(ctx, cell[0], x + 14, y + 50, size - 28, 26);
     });
@@ -1153,6 +1163,7 @@
         ui.albumTab = false;
         renderGacha();
       };
+      syncPlayChrome();
       root.querySelectorAll("[data-rar]").forEach((btn) => {
         btn.onclick = () => {
           ui.albumRar = btn.dataset.rar;
@@ -1188,6 +1199,7 @@
         </label>
         ${ui.gachaKeys ? `<button class="btn ghost wide mt8" id="clearGachaTheme" type="button">Hapus tema</button>` : ""}
         <button class="btn violet wide pull-glow" id="pullBtn" type="button">Tarik Kartu</button>
+        <button class="btn mint wide play-fs-btn" id="gachaFs" type="button">${ui.playFs ? "Keluar Layar Penuh" : "Main Layar Penuh"}</button>
         <button class="btn album-btn wide mt8" id="albumBtn" type="button">Album Koleksi (${S.album.length})</button>
       </div>
       <div class="gacha-stage" id="gachaStage">
@@ -1223,6 +1235,13 @@
       renderGacha();
     };
     $("pullBtn").onclick = pullGacha;
+    if ($("gachaFs")) {
+      $("gachaFs").onclick = () => {
+        ui.playFs = !ui.playFs;
+        renderGacha();
+      };
+    }
+    syncPlayChrome();
   }
   async function pullGacha() {
     const pool = gachaPool();
@@ -1512,6 +1531,8 @@
     if (PINBALL) PINBALL.busy = false;
     ui.wheelSpinning = false;
     AUTHOR_WHEEL.spinning = false;
+    const confetti = $("confetti");
+    if (confetti) confetti.classList.add("hidden");
   }
   function onVisualStop(fn) {
     VISUAL_STOP.push(fn);
@@ -1525,6 +1546,196 @@
       };
     }
     bindZonaNav();
+    syncPlayChrome();
+  }
+  const GAME_TITLES = {
+    zona: "Zona Penulis",
+    swipe: "Swipe Buku",
+    vs: "Pilih Mana?",
+    wheel: "Roda Putar Tema",
+    alchemy: "Racik Novel",
+    map: "Peta Petualangan",
+    guess: "Tebak Genre",
+    gem: "Peti Hidden Gem",
+    fortune: "Kapsul Keberuntungan",
+    tarot: "Tarot Buku",
+    tier: "Tier List",
+    quiz: "Tes Pembaca",
+    mood: "Apotek Mood",
+    higher: "Tebak Lebih Populer",
+    time: "Mesin Waktu",
+    dice: "Dadu Petualangan",
+    thick: "Tebak Tebal Buku",
+    duel: "Duel Sinopsis",
+    chain: "Rantai Trope",
+    authors: "Koleksi Penulis",
+    kolase: "Kolase 3×3",
+    thread: "Benang Merah",
+    wrapped: "Wrapped Selera",
+    orbit: "Orbit Kemiripan",
+    claw: "Mesin Capit",
+    scratch: "Kartu Gosok",
+    slot: "Mesin Slot",
+    path: "Pilih Jalan",
+    memory: "Kartu Memori",
+    plinko: "Plinko Novel",
+    pinata: "Piñata Buku",
+    balloon: "Balon Trope",
+    catch: "Tangkap Buku",
+    gasha: "Gashapon",
+    cookie: "Kue Keberuntungan",
+    stack: "Menara Buku",
+    whack: "Pukul Buku",
+    race: "Balap Genre",
+    pinball: "Pinball Mini",
+    safe: "Brankas Pasir",
+    soup: "Dapur Ramuan",
+    hof: "Hall of Fame",
+    radarp: "Radar Penulis",
+    duelp: "Duel Penulis",
+    timeline: "Garis Waktu",
+    gachap: "Gacha Pengarang",
+    wheelp: "Roda Penulis",
+  };
+  const ZONA_PLAY = ["zona", "hof", "radarp", "duelp", "authors", "timeline", "gachap", "wheelp"];
+  function playModeOn() {
+    if (ui.view === "arcade" && ui.arcade) return true;
+    if ((ui.view === "bingo" || ui.view === "gacha") && ui.playFs) return true;
+    return false;
+  }
+  function gameHudScore() {
+    if (ui.arcade === "pinball" && PINBALL) return "Skor " + PINBALL.score;
+    if (ui.arcade === "pinata" && PINATA) return PINATA.taps + "/5";
+    if (ui.arcade === "stack" && STACK) return "Tinggi " + Math.max(0, STACK.floors.length - 1);
+    if (ui.arcade === "whack" && WHACK) return WHACK.haul.length + " buku";
+    if (ui.arcade === "memory" && MEM) return MEM.matched.length + "/6";
+    if (ui.arcade === "catch" && CATCH) return (CATCH.score || 0) + " tangkap";
+    if (ui.view === "bingo") return S.xp + " XP";
+    return S.xp + " XP";
+  }
+  function exitPlay() {
+    stopVisual();
+    if (ui.view === "bingo" || ui.view === "gacha") {
+      ui.playFs = false;
+      go(ui.view);
+      return;
+    }
+    if (ZONA_PLAY.includes(ui.arcade) && ui.arcade !== "zona") {
+      ui.arcade = "zona";
+      renderArcade();
+      return;
+    }
+    ui.arcade = "";
+    if (ui.view !== "arcade") go("arcade");
+    else renderArcade();
+  }
+  function syncPlayChrome() {
+    const on = playModeOn();
+    document.body.classList.toggle("play-mode", on);
+    $("app").classList.toggle("play-mode", on);
+    const hud = $("gameHud");
+    if (!hud) return;
+    hud.hidden = !on;
+    hud.classList.toggle("on", on);
+    const fallback = $("gameHudBack");
+    if (fallback) fallback.hidden = false;
+    if (!on) return;
+    const title =
+      ui.view === "bingo" ? "Bingo 5×5" : ui.view === "gacha" ? "Gacha Kartu" : GAME_TITLES[ui.arcade] || "Arcade";
+    if ($("gameHudTitle")) $("gameHudTitle").textContent = title;
+    if ($("gameHudScore")) $("gameHudScore").textContent = gameHudScore();
+  }
+  function shadeHex(hex, amt) {
+    const h = hex.replace("#", "");
+    const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
+    const r = Math.max(0, Math.min(255, (n >> 16) + amt));
+    const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amt));
+    const b = Math.max(0, Math.min(255, (n & 255) + amt));
+    return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+  }
+  function drawSphere(ctx, x, y, r, color) {
+    ctx.save();
+    ctx.fillStyle = "rgba(36,43,45,.16)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + r * 0.72, r * 0.9, r * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.12, x, y, r);
+    g.addColorStop(0, "#FFFFFF");
+    g.addColorStop(0.22, color);
+    g.addColorStop(1, shadeHex(color, -28));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  function drawPeg3d(ctx, x, y, r, color) {
+    ctx.fillStyle = "rgba(36,43,45,.16)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + r * 0.7, r * 1.1, r * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const g = ctx.createLinearGradient(x - r, y, x + r, y);
+    g.addColorStop(0, shadeHex(color, -24));
+    g.addColorStop(0.45, color);
+    g.addColorStop(1, shadeHex(color, 18));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    ctx.beginPath();
+    ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  function paintPinball(ctx, bumpers, ball) {
+    ctx.clearRect(0, 0, 366, 280);
+    const bg = ctx.createLinearGradient(0, 0, 0, 280);
+    bg.addColorStop(0, "#E6EFF3");
+    bg.addColorStop(1, "#E1F2EC");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 366, 280);
+    ctx.fillStyle = "rgba(36,43,45,.08)";
+    ctx.beginPath();
+    ctx.moveTo(18, 28);
+    ctx.lineTo(348, 28);
+    ctx.lineTo(360, 268);
+    ctx.lineTo(6, 268);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#B7D9CC";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    bumpers.forEach((b) => drawSphere(ctx, b.x, b.y, 16, b.c));
+    ctx.fillStyle = "#9A8660";
+    ctx.fillRect(148, 252, 70, 22);
+    ctx.fillStyle = "#B8A378";
+    ctx.fillRect(148, 246, 70, 18);
+    ctx.fillStyle = "#3F3522";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Hadiah", 183, 259);
+    if (ball) drawSphere(ctx, ball.x, ball.y, 7, "#6B8E9B");
+  }
+  function paintPlinko(ctx, pegs, coin) {
+    ctx.clearRect(0, 0, 366, 280);
+    const bg = ctx.createLinearGradient(0, 0, 0, 280);
+    bg.addColorStop(0, "#E6EFF3");
+    bg.addColorStop(1, "#E1F2EC");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 366, 280);
+    pegs.forEach((p) => drawPeg3d(ctx, p.x, p.y, 5, "#49A37F"));
+    PLINKO_SLOTS.forEach((s, i) => {
+      const fill = i % 3 === 0 ? "#236B55" : i % 3 === 1 ? "#32505C" : "#B8A378";
+      ctx.fillStyle = shadeHex(fill, -20);
+      ctx.fillRect(8 + i * 72, 252, 66, 22);
+      ctx.fillStyle = fill;
+      ctx.fillRect(8 + i * 72, 246, 66, 20);
+      ctx.fillStyle = i % 3 === 2 ? "#3F3522" : "#fff";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(s[0], 41 + i * 72, 260);
+    });
+    if (coin) drawSphere(ctx, coin.x, coin.y, 8, "#B8A378");
   }
   function downloadCanvas(canvas, name) {
     const a = document.createElement("a");
@@ -1599,21 +1810,21 @@
       c.width = 900;
       c.height = 1200;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = "#E6EEF1";
       ctx.fillRect(0, 0, 900, 1200);
-      ctx.fillStyle = "#14b8a6";
+      ctx.fillStyle = "#236B55";
       ctx.fillRect(0, 0, 900, 140);
       ctx.fillStyle = "#fff";
       ctx.font = "bold 42px sans-serif";
       ctx.fillText("Tarot Buku 52shuku", 40, 85);
       TAROT.cards.forEach((card, i) => {
         const y = 180 + i * 320;
-        ctx.fillStyle = i === 1 ? "#fff1f2" : i === 2 ? "#fffbeb" : "#f0fdfa";
+        ctx.fillStyle = i === 1 ? "#E6EFF3" : i === 2 ? "#F3EFE4" : "#E1F2EC";
         ctx.fillRect(40, y, 820, 290);
-        ctx.fillStyle = "#0f766e";
+        ctx.fillStyle = "#236B55";
         ctx.font = "bold 28px sans-serif";
         ctx.fillText(card.label, 64, y + 48);
-        ctx.fillStyle = "#1c2430";
+        ctx.fillStyle = "#242B2D";
         ctx.font = "bold 26px sans-serif";
         wrapText(ctx, card.book.title, 64, y + 100, 760, 32);
         ctx.font = "22px sans-serif";
@@ -1683,20 +1894,20 @@
       c.width = 1000;
       c.height = 1200;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = "#E6EEF1";
       ctx.fillRect(0, 0, 1000, 1200);
-      ctx.fillStyle = "#0f766e";
+      ctx.fillStyle = "#236B55";
       ctx.font = "bold 40px sans-serif";
       ctx.fillText("Tier List 52shuku", 40, 60);
-      const colors = { S: "#f43f5e", A: "#f59e0b", B: "#14b8a6", C: "#99f6e4", D: "#e2e8f0" };
+      const colors = { S: "#32505C", A: "#B8A378", B: "#236B55", C: "#B7D9CC", D: "#CFDCE2" };
       ["S", "A", "B", "C", "D"].forEach((tier, i) => {
         const y = 100 + i * 210;
         ctx.fillStyle = colors[tier];
         ctx.fillRect(40, y, 90, 180);
-        ctx.fillStyle = tier === "D" || tier === "C" ? "#1c2430" : "#fff";
+        ctx.fillStyle = tier === "D" || tier === "C" || tier === "A" ? "#242B2D" : "#fff";
         ctx.font = "bold 42px sans-serif";
         ctx.fillText(tier, 68, y + 105);
-        ctx.fillStyle = "#1c2430";
+        ctx.fillStyle = "#242B2D";
         ctx.font = "22px sans-serif";
         const titles = TIER.tiers[tier].map((id) => book(id).title).join(" · ") || "—";
         wrapText(ctx, titles, 150, y + 50, 800, 28);
@@ -1777,16 +1988,16 @@
       c.width = 900;
       c.height = 1100;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = "#E6EEF1";
       ctx.fillRect(0, 0, 900, 1100);
-      ctx.fillStyle = "#14b8a6";
+      ctx.fillStyle = "#236B55";
       ctx.fillRect(0, 0, 900, 180);
       ctx.fillStyle = "#fff";
       ctx.font = "bold 36px sans-serif";
       ctx.fillText("Hasil Tes Pembaca", 40, 80);
       ctx.font = "bold 32px sans-serif";
       ctx.fillText(title, 40, 140);
-      ctx.fillStyle = "#1c2430";
+      ctx.fillStyle = "#242B2D";
       ctx.font = "24px sans-serif";
       matches.forEach((b, i) => wrapText(ctx, `${i + 1}. ${b.title}`, 40, 250 + i * 70, 820, 28));
       downloadCanvas(c, "hasil-tes-pembaca.png");
@@ -2240,9 +2451,9 @@
       c.width = 1080;
       c.height = 1200;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = "#E6EEF1";
       ctx.fillRect(0, 0, 1080, 1200);
-      ctx.fillStyle = "#14b8a6";
+      ctx.fillStyle = "#236B55";
       ctx.fillRect(0, 0, 1080, 120);
       ctx.fillStyle = "#fff";
       ctx.font = "bold 40px sans-serif";
@@ -2252,15 +2463,15 @@
         const row = Math.floor(i / 3);
         const x = 40 + col * 340;
         const y = 160 + row * 330;
-        ctx.fillStyle = i % 3 === 0 ? "#f0fdfa" : i % 3 === 1 ? "#fff1f2" : "#fffbeb";
+        ctx.fillStyle = i % 3 === 0 ? "#E1F2EC" : i % 3 === 1 ? "#E6EFF3" : "#F3EFE4";
         ctx.fillRect(x, y, 320, 310);
-        ctx.fillStyle = "#1c2430";
+        ctx.fillStyle = "#242B2D";
         ctx.font = "bold 22px sans-serif";
         wrapText(ctx, b ? b.title : "Kosong", x + 16, y + 50, 288, 28);
         if (b) {
           ctx.font = "18px sans-serif";
           ctx.fillText(b.author, x + 16, y + 180);
-          ctx.fillStyle = "#0f766e";
+          ctx.fillStyle = "#236B55";
           ctx.fillText(b.genre || "Novel", x + 16, y + 220);
         }
       });
@@ -2345,14 +2556,14 @@
       c.width = 900;
       c.height = 1200;
       const ctx = c.getContext("2d");
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = "#E6EEF1";
       ctx.fillRect(0, 0, 900, 1200);
-      ctx.fillStyle = "#f43f5e";
+      ctx.fillStyle = "#32505C";
       ctx.fillRect(0, 0, 900, 160);
       ctx.fillStyle = "#fff";
       ctx.font = "bold 40px sans-serif";
       ctx.fillText("Wrapped Selera Bacaanmu", 40, 95);
-      ctx.fillStyle = "#1c2430";
+      ctx.fillStyle = "#242B2D";
       ctx.font = "26px sans-serif";
       const lines = [
         w.sample ? "Mode contoh" : w.n + " novel",
@@ -2598,9 +2809,9 @@
     return "teal";
   }
   function tierLabel(tier) {
-    if (tier === "gold") return "Emas · Super populer";
-    if (tier === "coral") return "Coral · Populer";
-    return "Teal · Hidden gem";
+    if (tier === "gold") return "Pasir · Super populer";
+    if (tier === "coral") return "Biru kabut · Populer";
+    return "Mint · Hidden gem";
   }
   function pickByTier(tier) {
     let pool = BOOKS.filter((b) => capsuleTier(b) === tier);
@@ -2674,7 +2885,7 @@
           <button class="btn ghost" id="clawRight" type="button">Kanan ▶</button>
         </div>
       </div>
-      <div id="clawPrize">${CLAW.prize && CLAW.phase === "open" ? prizeCard(CLAW.prize, "Kapsul terbuka!") : `<p class="muted">Warna kapsul: emas super populer, coral populer, teal hidden gem.</p>`}</div>
+      <div id="clawPrize">${CLAW.prize && CLAW.phase === "open" ? prizeCard(CLAW.prize, "Kapsul terbuka!") : `<p class="muted">Warna kapsul: pasir super populer, biru kabut populer, mint hidden gem.</p>`}</div>
     </div>`;
     bindArcadeBack();
     $("clawLeft").onclick = () => {
@@ -2734,7 +2945,7 @@
   function renderScratch(root, back) {
     if (!SCRATCH) bootScratch();
     const b = SCRATCH.book;
-    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Kartu Gosok Kejutan", "Gosok lapisan emas sampai novel muncul")}
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Kartu Gosok Kejutan", "Gosok lapisan pasir sampai novel muncul")}
       <div class="scratch-wrap">
         <div class="scratch-under">${SCRATCH.revealed ? prizeCard(b) : `<div class="scratch-placeholder">Hadiah novel 52shuku</div>`}</div>
         <canvas id="scratchCanvas" width="366" height="210" ${SCRATCH.revealed ? "hidden" : ""}></canvas>
@@ -2764,13 +2975,16 @@
     const ctx = canvas.getContext("2d");
     const paint = () => {
       const g = ctx.createLinearGradient(0, 0, 366, 210);
-      g.addColorStop(0, "#f59e0b");
-      g.addColorStop(0.5, "#fbbf24");
-      g.addColorStop(1, "#d97706");
+      g.addColorStop(0, "#E4D7B8");
+      g.addColorStop(0.35, "#B8A378");
+      g.addColorStop(0.7, "#CDB892");
+      g.addColorStop(1, "#9A8660");
       ctx.globalCompositeOperation = "source-over";
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 366, 210);
-      ctx.fillStyle = "#92400e";
+      ctx.fillStyle = "rgba(255,255,255,.28)";
+      ctx.fillRect(0, 0, 366, 36);
+      ctx.fillStyle = "#3F3522";
       ctx.font = "bold 22px sans-serif";
       ctx.textAlign = "center";
       ctx.fillText("Gosok di sini", 183, 110);
@@ -3019,7 +3233,7 @@
       <div class="plinko-lanes">${PLINKO_SLOTS.map((s, i) => `<button class="chip" data-plinko-lane="${i}" type="button">Lajur ${i + 1}</button>`).join("")}</div>
       <canvas id="plinkoCanvas" width="366" height="280"></canvas>
       <button class="btn gold wide" id="plinkoDrop" type="button">Jatuhkan Koin</button>
-      <div id="plinkoPrize">${PLINKO.prize ? prizeCard(PLINKO.prize, "Slot " + PLINKO.slot) : `<p class="muted">Koin emas memantul di pasak lalu masuk slot.</p>`}</div>
+      <div id="plinkoPrize">${PLINKO.prize ? prizeCard(PLINKO.prize, "Slot " + PLINKO.slot) : `<p class="muted">Koin pasir memantul di pasak lalu masuk slot.</p>`}</div>
     </div>`;
     bindArcadeBack();
     const canvas = $("plinkoCanvas");
@@ -3031,31 +3245,7 @@
         pegs.push({ x: 183 + (col - (cols - 1) / 2) * 36, y: 36 + row * 28 });
       }
     }
-    const draw = (coin) => {
-      ctx.clearRect(0, 0, 366, 280);
-      ctx.fillStyle = "#f0fdfa";
-      ctx.fillRect(0, 0, 366, 280);
-      ctx.fillStyle = "#14b8a6";
-      pegs.forEach((p) => {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      PLINKO_SLOTS.forEach((s, i) => {
-        ctx.fillStyle = i % 3 === 0 ? "#14b8a6" : i % 3 === 1 ? "#f43f5e" : "#f59e0b";
-        ctx.fillRect(8 + i * 72, 248, 66, 26);
-        ctx.fillStyle = i % 3 === 2 ? "#92400e" : "#fff";
-        ctx.font = "bold 10px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(s[0], 41 + i * 72, 265);
-      });
-      if (coin) {
-        ctx.fillStyle = "#f59e0b";
-        ctx.beginPath();
-        ctx.arc(coin.x, coin.y, 8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    };
+    const draw = (coin) => paintPlinko(ctx, pegs, coin);
     draw(null);
     const drop = (lane) => {
       if (PLINKO.busy) return;
@@ -3113,7 +3303,8 @@
     if (!PINATA) bootPinata();
     const pct = Math.min(100, (PINATA.taps / 5) * 100);
     root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Pecahkan Piñata Buku", "Ketuk 5 kali, piñata pecah, 5 novel jatuh")}
-      <div class="pinata-field">
+      <div class="pinata-field stage-3d">
+        <i class="pinata-shadow"></i>
         <i class="pinata-string"></i>
         <button class="pinata ${PINATA.shake ? "shake" : ""} ${PINATA.open ? "burst" : ""} crack-${Math.min(5, PINATA.taps)}" id="pinataTap" type="button" aria-label="Ketuk piñata">
           <span class="pinata-body"></span>
@@ -3520,7 +3711,7 @@
   }
   function renderWhack(root, back) {
     if (!WHACK) bootWhack();
-    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Pukul Buku Muncul", "Ketuk buku teal atau emas selama 20 detik")}
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Pukul Buku Muncul", "Ketuk buku mint atau pasir selama 20 detik")}
       <p class="muted" id="whackHud">Waktu ${Math.ceil(WHACK.left)}s · Tertangkap ${WHACK.haul.length}</p>
       <div class="whack-grid">${WHACK.holes
         .map((h, i) => `<button class="whack-hole ${h ? h.color : ""}" data-whack="${i}" type="button">${h ? "▣" : ""}</button>`)
@@ -3701,41 +3892,19 @@
       <canvas id="pinballCanvas" width="366" height="280"></canvas>
       <p class="muted" id="pinballHud">Skor ${PINBALL.score}</p>
       <button class="btn coral wide" id="pinballShoot" type="button" ${PINBALL.busy ? "disabled" : ""}>Tarik & Tembak</button>
-      <div id="pinballPrize">${PINBALL.prize ? prizeCard(PINBALL.prize, "Hadiah pinball · skor " + PINBALL.score) : `<p class="muted">Bola memantul di bumper teal, coral, dan emas.</p>`}</div>
+      <div id="pinballPrize">${PINBALL.prize ? prizeCard(PINBALL.prize, "Hadiah pinball · skor " + PINBALL.score) : `<p class="muted">Bola memantul di bumper mint, biru kabut, dan pasir.</p>`}</div>
     </div>`;
     bindArcadeBack();
     const canvas = $("pinballCanvas");
     const ctx = canvas.getContext("2d");
     const bumpers = [
-      { x: 90, y: 90, c: "#14b8a6" },
-      { x: 183, y: 70, c: "#f59e0b" },
-      { x: 276, y: 90, c: "#f43f5e" },
-      { x: 130, y: 150, c: "#f43f5e" },
-      { x: 236, y: 150, c: "#14b8a6" },
+      { x: 90, y: 90, c: "#49A37F" },
+      { x: 183, y: 70, c: "#B8A378" },
+      { x: 276, y: 90, c: "#6B8E9B" },
+      { x: 130, y: 150, c: "#6B8E9B" },
+      { x: 236, y: 150, c: "#49A37F" },
     ];
-    const draw = (ball) => {
-      ctx.clearRect(0, 0, 366, 280);
-      ctx.fillStyle = "#f0fdfa";
-      ctx.fillRect(0, 0, 366, 280);
-      bumpers.forEach((b) => {
-        ctx.fillStyle = b.c;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, 16, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.fillStyle = "#f59e0b";
-      ctx.fillRect(148, 248, 70, 24);
-      ctx.fillStyle = "#92400e";
-      ctx.font = "bold 11px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("Hadiah", 183, 264);
-      if (ball) {
-        ctx.fillStyle = "#1c2430";
-        ctx.beginPath();
-        ctx.arc(ball.x, ball.y, 7, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    };
+    const draw = (ball) => paintPinball(ctx, bumpers, ball);
     draw(null);
     $("pinballShoot").onclick = () => {
       if (PINBALL.busy) return;
@@ -3767,24 +3936,7 @@
           }
         });
         const live = $("pinballCanvas");
-        if (live) {
-          const c2 = live.getContext("2d");
-          c2.clearRect(0, 0, 366, 280);
-          c2.fillStyle = "#f0fdfa";
-          c2.fillRect(0, 0, 366, 280);
-          bumpers.forEach((b) => {
-            c2.fillStyle = b.c;
-            c2.beginPath();
-            c2.arc(b.x, b.y, 16, 0, Math.PI * 2);
-            c2.fill();
-          });
-          c2.fillStyle = "#f59e0b";
-          c2.fillRect(148, 248, 70, 24);
-          c2.fillStyle = "#1c2430";
-          c2.beginPath();
-          c2.arc(ball.x, ball.y, 7, 0, Math.PI * 2);
-          c2.fill();
-        }
+        if (live) paintPinball(live.getContext("2d"), bumpers, ball);
         if ($("pinballHud")) $("pinballHud").textContent = "Skor " + PINBALL.score;
         if (ball.y > 268 || frames > 420) {
           PINBALL.busy = false;
@@ -3843,7 +3995,7 @@
         SAFE.hint = "Brankas terbuka!";
         const top = BOOKS.slice().sort((a, b) => b.likes - a.likes).slice(0, 12);
         SAFE.prize = pick(top);
-        addXp(12, "Brankas emas");
+        addXp(12, "Brankas pasir");
         renderArcade();
         return;
       }
@@ -4169,7 +4321,7 @@
 
 
   const ZONA_MODES = [
-    ["hof", "Hall of Fame", "Podium emas dan 20 penulis teratas", "gold"],
+    ["hof", "Hall of Fame", "Podium pasir dan 20 penulis teratas", "gold"],
     ["radarp", "Radar Penulis Kembar", "5 pengarang paling mirip", "teal"],
     ["duelp", "Duel Penulis", "8 pengarang sampai juara", "coral"],
     ["authors", "Koleksi Penulis", "Semua karya satu pengarang", "gold"],
@@ -4240,9 +4392,9 @@
   }
 
   function authorTier(likes) {
-    if (likes >= 80000) return ["gold", "Legenda Emas"];
-    if (likes >= 20000) return ["coral", "Populer Koral"];
-    return ["teal", "Permata Toska"];
+    if (likes >= 80000) return ["gold", "Legenda Pasir"];
+    if (likes >= 20000) return ["coral", "Populer Kabut"];
+    return ["teal", "Permata Mint"];
   }
   let AUTHOR_GACHA = null;
   function renderAuthorGacha(root, back) {
@@ -4296,7 +4448,7 @@
     const cy = 140;
     const r = 128;
     ctx.clearRect(0, 0, 280, 280);
-    const colors = ["#f43f5e", "#f59e0b", "#14b8a6"];
+    const colors = ["#32505C", "#B8A378", "#236B55"];
     names.forEach((name, i) => {
       const a0 = angle + (i * Math.PI * 2) / names.length;
       const a1 = angle + ((i + 1) * Math.PI * 2) / names.length;
@@ -4308,12 +4460,24 @@
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate((a0 + a1) / 2);
-      ctx.fillStyle = i % 3 === 1 ? "#92400e" : "#fff";
+      ctx.fillStyle = i % 3 === 1 ? "#3F3522" : "#fff";
       ctx.font = "bold 9px sans-serif";
       ctx.fillText(name.slice(0, 14), 42, 3);
       ctx.restore();
     });
-    ctx.fillStyle = "#1c2430";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = "#CFDCE2";
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.fillStyle = "#F3EFE4";
+    ctx.fill();
+    ctx.strokeStyle = "#B8A378";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#242B2D";
     ctx.beginPath();
     ctx.moveTo(140, 8);
     ctx.lineTo(132, 24);
@@ -4389,7 +4553,7 @@
       const modes = [
         ["orbit", "temukan", "Orbit Kemiripan Novel", "Radar Semesta: 6 novel paling mirip", "coral"],
         ["claw", "visual", "Mesin Capit Novel", "Gerakkan capit, ambil kapsul berhadiah", "gold"],
-        ["scratch", "visual", "Kartu Gosok Kejutan", "Gosok foil emas sampai novel terbuka", "coral"],
+        ["scratch", "visual", "Kartu Gosok Kejutan", "Gosok foil pasir sampai novel terbuka", "coral"],
         ["slot", "visual", "Mesin Slot Trope", "3 gulungan: genre, trope, tebal halaman", "teal"],
         ["path", "visual", "Peta Pilih Jalan", "4 langkah menuju 3 novel cocok", "gold"],
         ["memory", "visual", "Cocokkan Kartu Memori", "3×4 kartu, 6 pasang novel dan trope", "coral"],
@@ -4454,10 +4618,10 @@
           .map((m) => {
             const style =
               m[4] === "gold"
-                ? "background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706"
+                ? "background:#F3EFE4;color:#3F3522;box-shadow:0 4px 0 #CDB892;border:2px solid #CDB892"
                 : m[4] === "coral"
-                  ? "background:#f43f5e;box-shadow:0 4px 0 #e11d48"
-                  : "background:#14b8a6;box-shadow:0 4px 0 #0d9488";
+                  ? "background:#E6EFF3;color:#32505C;box-shadow:0 4px 0 #C5D6DC;border:2px solid #C5D6DC"
+                  : "background:#E1F2EC;color:#236B55;box-shadow:0 4px 0 #B7D9CC;border:2px solid #B7D9CC";
             return `<button style="${style}" data-arcade="${m[0]}" type="button">${m[2]}<small>${m[3]}</small></button>`;
           })
           .join("")}</div>`;
@@ -4467,57 +4631,59 @@
           renderArcade();
         };
       });
+      syncPlayChrome();
       return;
     }
     const back = `<button class="mini" id="arcadeBack" type="button">Kembali ke Arcade</button>`;
     const authorBack = `${zonaSwitchHtml()}<button class="mini" id="zonaBack" type="button">Kembali ke Zona Penulis</button>`;
-    if (ui.arcade === "zona") return renderZona(root, back);
-    if (ui.arcade === "swipe") return renderSwipe(root, back);
-    if (ui.arcade === "vs") return renderVs(root, back);
-    if (ui.arcade === "wheel") return renderWheel(root, back);
-    if (ui.arcade === "alchemy") return renderAlchemy(root, back);
-    if (ui.arcade === "map") return renderMap(root, back);
-    if (ui.arcade === "guess") return renderGuess(root, back);
-    if (ui.arcade === "gem") return renderGem(root, back);
-    if (ui.arcade === "fortune") return renderFortune(root, back);
-    if (ui.arcade === "tarot") return renderTarot(root, back);
-    if (ui.arcade === "tier") return renderTier(root, back);
-    if (ui.arcade === "quiz") return renderQuiz(root, back);
-    if (ui.arcade === "mood") return renderMood(root, back);
-    if (ui.arcade === "higher") return renderHigher(root, back);
-    if (ui.arcade === "time") return renderTime(root, back);
-    if (ui.arcade === "dice") return renderDice(root, back);
-    if (ui.arcade === "thick") return renderThick(root, back);
-    if (ui.arcade === "duel") return renderDuel(root, back);
-    if (ui.arcade === "chain") return renderChain(root, back);
-    if (ui.arcade === "authors") return renderAuthors(root, authorBack);
-    if (ui.arcade === "radarp") return renderAuthorRadar(root, authorBack);
-    if (ui.arcade === "duelp") return renderAuthorDuel(root, authorBack);
-    if (ui.arcade === "hof") return renderHall(root, authorBack);
-    if (ui.arcade === "timeline") return renderAuthorTimeline(root, authorBack);
-    if (ui.arcade === "gachap") return renderAuthorGacha(root, authorBack);
-    if (ui.arcade === "wheelp") return renderAuthorWheel(root, authorBack);
-    if (ui.arcade === "kolase") return renderKolase(root, back);
-    if (ui.arcade === "thread") return renderThread(root, back);
-    if (ui.arcade === "wrapped") return renderWrapped(root, back);
-    if (ui.arcade === "orbit") return renderOrbit(root, back);
-    if (ui.arcade === "claw") return renderClaw(root, back);
-    if (ui.arcade === "scratch") return renderScratch(root, back);
-    if (ui.arcade === "slot") return renderSlot(root, back);
-    if (ui.arcade === "path") return renderPath(root, back);
-    if (ui.arcade === "memory") return renderMemory(root, back);
-    if (ui.arcade === "plinko") return renderPlinko(root, back);
-    if (ui.arcade === "pinata") return renderPinata(root, back);
-    if (ui.arcade === "balloon") return renderBalloon(root, back);
-    if (ui.arcade === "catch") return renderCatch(root, back);
-    if (ui.arcade === "gasha") return renderGasha(root, back);
-    if (ui.arcade === "cookie") return renderCookie(root, back);
-    if (ui.arcade === "stack") return renderStack(root, back);
-    if (ui.arcade === "whack") return renderWhack(root, back);
-    if (ui.arcade === "race") return renderRace(root, back);
-    if (ui.arcade === "pinball") return renderPinball(root, back);
-    if (ui.arcade === "safe") return renderSafe(root, back);
-    if (ui.arcade === "soup") return renderSoup(root, back);
+    if (ui.arcade === "zona") renderZona(root, back);
+    else if (ui.arcade === "swipe") renderSwipe(root, back);
+    else if (ui.arcade === "vs") renderVs(root, back);
+    else if (ui.arcade === "wheel") renderWheel(root, back);
+    else if (ui.arcade === "alchemy") renderAlchemy(root, back);
+    else if (ui.arcade === "map") renderMap(root, back);
+    else if (ui.arcade === "guess") renderGuess(root, back);
+    else if (ui.arcade === "gem") renderGem(root, back);
+    else if (ui.arcade === "fortune") renderFortune(root, back);
+    else if (ui.arcade === "tarot") renderTarot(root, back);
+    else if (ui.arcade === "tier") renderTier(root, back);
+    else if (ui.arcade === "quiz") renderQuiz(root, back);
+    else if (ui.arcade === "mood") renderMood(root, back);
+    else if (ui.arcade === "higher") renderHigher(root, back);
+    else if (ui.arcade === "time") renderTime(root, back);
+    else if (ui.arcade === "dice") renderDice(root, back);
+    else if (ui.arcade === "thick") renderThick(root, back);
+    else if (ui.arcade === "duel") renderDuel(root, back);
+    else if (ui.arcade === "chain") renderChain(root, back);
+    else if (ui.arcade === "authors") renderAuthors(root, authorBack);
+    else if (ui.arcade === "radarp") renderAuthorRadar(root, authorBack);
+    else if (ui.arcade === "duelp") renderAuthorDuel(root, authorBack);
+    else if (ui.arcade === "hof") renderHall(root, authorBack);
+    else if (ui.arcade === "timeline") renderAuthorTimeline(root, authorBack);
+    else if (ui.arcade === "gachap") renderAuthorGacha(root, authorBack);
+    else if (ui.arcade === "wheelp") renderAuthorWheel(root, authorBack);
+    else if (ui.arcade === "kolase") renderKolase(root, back);
+    else if (ui.arcade === "thread") renderThread(root, back);
+    else if (ui.arcade === "wrapped") renderWrapped(root, back);
+    else if (ui.arcade === "orbit") renderOrbit(root, back);
+    else if (ui.arcade === "claw") renderClaw(root, back);
+    else if (ui.arcade === "scratch") renderScratch(root, back);
+    else if (ui.arcade === "slot") renderSlot(root, back);
+    else if (ui.arcade === "path") renderPath(root, back);
+    else if (ui.arcade === "memory") renderMemory(root, back);
+    else if (ui.arcade === "plinko") renderPlinko(root, back);
+    else if (ui.arcade === "pinata") renderPinata(root, back);
+    else if (ui.arcade === "balloon") renderBalloon(root, back);
+    else if (ui.arcade === "catch") renderCatch(root, back);
+    else if (ui.arcade === "gasha") renderGasha(root, back);
+    else if (ui.arcade === "cookie") renderCookie(root, back);
+    else if (ui.arcade === "stack") renderStack(root, back);
+    else if (ui.arcade === "whack") renderWhack(root, back);
+    else if (ui.arcade === "race") renderRace(root, back);
+    else if (ui.arcade === "pinball") renderPinball(root, back);
+    else if (ui.arcade === "safe") renderSafe(root, back);
+    else if (ui.arcade === "soup") renderSoup(root, back);
+    syncPlayChrome();
   }
 
   let VS = null;
@@ -4543,7 +4709,7 @@
         renderArcade();
       };
       $("vsStart").classList.add("btn");
-      $("vsStart").style.background = "#f43f5e";
+      $("vsStart").style.background = "#32505C";
       return;
     }
     if (VS.champ) {
@@ -4615,7 +4781,7 @@
     const ctx = c.getContext("2d");
     const cx = 140, cy = 140, r = 128;
     ctx.clearRect(0, 0, 280, 280);
-    const colors = ["#f43f5e", "#f59e0b", "#14b8a6", "#14b8a6", "#f43f5e", "#f59e0b"];
+    const colors = ["#32505C", "#B8A378", "#236B55", "#236B55", "#32505C", "#B8A378"];
     WHEEL.forEach((w, i) => {
       const a0 = angle + (i * Math.PI * 2) / 12;
       const a1 = angle + ((i + 1) * Math.PI * 2) / 12;
@@ -4627,12 +4793,24 @@
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate((a0 + a1) / 2);
-      ctx.fillStyle = "#fff";
+      ctx.fillStyle = colors[i % colors.length] === "#B8A378" ? "#3F3522" : "#fff";
       ctx.font = "bold 11px sans-serif";
       ctx.fillText(w[0], 46, 4);
       ctx.restore();
     });
-    ctx.fillStyle = "#1c2430";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = "#CFDCE2";
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.fillStyle = "#E1F2EC";
+    ctx.fill();
+    ctx.strokeStyle = "#49A37F";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#242B2D";
     ctx.beginPath();
     ctx.moveTo(140, 8);
     ctx.lineTo(132, 24);
@@ -4943,16 +5121,16 @@
     c.width = 900;
     c.height = 1200;
     const ctx = c.getContext("2d");
-    ctx.fillStyle = "#f8fbff";
+    ctx.fillStyle = "#E6EEF1";
     ctx.fillRect(0, 0, 900, 1200);
-    ctx.fillStyle = "#f43f5e";
+    ctx.fillStyle = "#32505C";
     ctx.fillRect(0, 0, 900, 180);
     ctx.fillStyle = "#fff";
     ctx.font = "bold 48px sans-serif";
     ctx.fillText("Kartu Pembaca 52shuku", 48, 90);
     ctx.font = "28px sans-serif";
     ctx.fillText(`Lv. ${info.lv} ${info.name}`, 48, 140);
-    ctx.fillStyle = "#1c2430";
+    ctx.fillStyle = "#242B2D";
     ctx.font = "bold 32px sans-serif";
     ctx.fillText(`${S.xp} XP`, 48, 250);
     ctx.fillText(`${S.read.length} sudah dibaca`, 48, 310);
@@ -4978,6 +5156,8 @@
     if (view === "gacha") renderGacha();
     if (view === "arcade") renderArcade();
     if (view === "profil") renderProfil();
+    if (view !== "bingo" && view !== "gacha") ui.playFs = false;
+    syncPlayChrome();
     window.scrollTo(0, 0);
   }
 
@@ -5053,6 +5233,7 @@
     if (e.target.id === "sheet") closeSheet();
   });
   $("badgeBtn").onclick = () => go("profil");
+  if ($("gameHudBack")) $("gameHudBack").onclick = () => exitPlay();
 
   async function boot() {
     paintHud();
