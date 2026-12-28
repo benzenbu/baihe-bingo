@@ -284,6 +284,8 @@
     fortuneDay: "",
     fortuneId: null,
     fortuneMsg: "",
+    hlBest: 0,
+    quizTitle: "",
     stats: { open: 0, gacha: 0, wheel: 0, gem: 0 },
   });
 
@@ -487,7 +489,11 @@
           shelves,
           path: row[9],
           days: row[10],
+          year: 2015,
         };
+        const dt = new Date(Date.UTC(2015, 0, 1));
+        dt.setUTCDate(dt.getUTCDate() + (row[10] || 0));
+        b.year = dt.getUTCFullYear();
         b._hay = [b.title, b.zh, b.author, b.genre, tags.join(" "), shelfNames.join(" ")]
           .join(" ")
           .toLowerCase();
@@ -542,7 +548,7 @@
       .map((t, i) => `<span class="tag ${i === 0 ? "lead" : ""}">${esc(t)}</span>`)
       .join("");
   }
-  function cardHtml(b, extra = "") {
+  function cardHtml(b, extra = "", opts = {}) {
     const want = S.want.includes(b.id);
     const read = S.read.includes(b.id);
     const status = STATUS[b.status] || b.statusLabel || "";
@@ -554,7 +560,7 @@
       <p class="meta">${esc(b.author)}</p>
       <div class="stat-row">
         <span class="mini-stat pages">${b.pages} hal</span>
-        <span class="mini-stat likes">♥ ${fmtLikes(b.likes)}</span>
+        <span class="mini-stat likes">${opts.hideLikes ? "♥ ???" : "♥ " + fmtLikes(b.likes)}</span>
         ${status ? `<span class="mini-stat status">${esc(status)}</span>` : ""}
       </div>
       <p class="teaser">${esc(teaser(b.id) || b.teaser || "")}</p>
@@ -812,6 +818,11 @@
         <button class="c4" data-arcade="wheel" type="button"><span class="menu-ico">${ico.wheel}</span><span>Roda Tema<small>12 tema populer</small></span></button>
         <button class="c5" data-arcade="alchemy" type="button"><span class="menu-ico">${ico.alchemy}</span><span>Racik Novel<small>Campur 2–3 trope</small></span></button>
         <button class="c6" data-arcade="map" type="button"><span class="menu-ico">${ico.map}</span><span>Peta Baca<small>10 stage halaman</small></span></button>
+      </div>
+      <div class="quick-modes">
+        <button class="chip" data-arcade="tarot" type="button">Tarot 3 Kartu</button>
+        <button class="chip" data-arcade="tier" type="button">Tier List</button>
+        <button class="chip" data-arcade="higher" type="button">Tebak Suka</button>
       </div>
       <div class="list-head"><h2>Daftar Pustaka Utama</h2><span>${ready ? list.length.toLocaleString("id-ID") + " judul" : "Memuat katalog…"}</span></div>
       <div id="catalog">
@@ -1450,6 +1461,406 @@
     renderArcade();
   }
 
+  function bindArcadeBack() {
+    $("arcadeBack").onclick = () => {
+      ui.arcade = "";
+      renderArcade();
+    };
+  }
+  function downloadCanvas(canvas, name) {
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = name;
+    a.click();
+  }
+  function uniquePick(pool, n) {
+    return shuffle(pool).slice(0, Math.min(n, pool.length));
+  }
+  function readingLine(b, slot) {
+    const tag = (b.tags && b.tags[0]) || b.genre || "cerita";
+    const lines = {
+      lalu: `Masa lalu terasa seperti ${tag.toLowerCase()}: ${b.title} mengingatkan pada pilihan yang pernah kamu simpan.`,
+      kini: `Hari ini cocok untuk ${b.genre || "bacaan"} ${b.pages} halaman. ${tag} jadi petunjuk mood-mu.`,
+      takdir: `Takdir menunjuk ${b.title}. Kalau ${tag.toLowerCase()} masih menarik, ini saatnya dibuka.`,
+    };
+    return lines[slot];
+  }
+
+  let TAROT = null;
+  function renderTarot(root, back) {
+    if (!TAROT) {
+      root.innerHTML = `${back}<div class="panel game-panel"><div class="game-banner tarot-banner"><span class="banner-ico">✦</span><div><h2>Ramalan Tarot Buku</h2><p>Cabut 3 kartu dari katalog 52shuku.</p></div></div>
+        <button class="btn wide" id="drawTarot" type="button">Cabut 3 Kartu</button></div>`;
+      bindArcadeBack();
+      $("drawTarot").onclick = () => {
+        const picks = uniquePick(BOOKS, 3);
+        TAROT = {
+          cards: [
+            { slot: "lalu", label: "Masa Lalu", book: picks[0], open: false },
+            { slot: "kini", label: "Hari Ini", book: picks[1], open: false },
+            { slot: "takdir", label: "Takdir", book: picks[2], open: false },
+          ],
+          paid: false,
+        };
+        renderArcade();
+      };
+      return;
+    }
+    root.innerHTML = `${back}<div class="tarot-row">${TAROT.cards
+      .map(
+        (c, i) => `<button class="tarot-card ${c.open ? "open" : ""}" data-tarot="${i}" type="button">
+          <small>${esc(c.label)}</small>
+          ${c.open ? `<b>${esc(c.book.title)}</b><span>${esc(readingLine(c.book, c.slot))}</span>` : `<b>Balik kartu</b>`}
+        </button>`
+      )
+      .join("")}</div>
+      <div class="stack mt8">
+        ${TAROT.cards.filter((c) => c.open).map((c) => cardHtml(c.book)).join("")}
+        <button class="btn gold wide" id="dlTarot" type="button">Unduh Kartu Tarot (PNG)</button>
+        <button class="btn ghost wide" id="redrawTarot" type="button">Cabut ulang</button>
+      </div>`;
+    bindArcadeBack();
+    root.querySelectorAll("[data-tarot]").forEach((btn) => {
+      btn.onclick = () => {
+        const card = TAROT.cards[Number(btn.dataset.tarot)];
+        card.open = true;
+        if (!TAROT.paid && TAROT.cards.every((c) => c.open)) {
+          TAROT.paid = true;
+          addXp(15, "Tarot 3 kartu");
+        }
+        renderArcade();
+      };
+    });
+    $("redrawTarot").onclick = () => {
+      TAROT = null;
+      renderArcade();
+    };
+    $("dlTarot").onclick = () => {
+      const c = document.createElement("canvas");
+      c.width = 900;
+      c.height = 1200;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, 900, 1200);
+      ctx.fillStyle = "#14b8a6";
+      ctx.fillRect(0, 0, 900, 140);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 42px sans-serif";
+      ctx.fillText("Tarot Buku 52shuku", 40, 85);
+      TAROT.cards.forEach((card, i) => {
+        const y = 180 + i * 320;
+        ctx.fillStyle = i === 1 ? "#fff1f2" : i === 2 ? "#fffbeb" : "#f0fdfa";
+        ctx.fillRect(40, y, 820, 290);
+        ctx.fillStyle = "#0f766e";
+        ctx.font = "bold 28px sans-serif";
+        ctx.fillText(card.label, 64, y + 48);
+        ctx.fillStyle = "#1c2430";
+        ctx.font = "bold 26px sans-serif";
+        wrapText(ctx, card.book.title, 64, y + 100, 760, 32);
+        ctx.font = "22px sans-serif";
+        wrapText(ctx, readingLine(card.book, card.slot), 64, y + 180, 760, 28);
+      });
+      downloadCanvas(c, "tarot-buku-52shuku.png");
+    };
+  }
+
+  let TIER = null;
+  function tierPool(kind) {
+    if (kind === "rak") {
+      const ids = [...new Set([...S.read, ...S.want])];
+      const list = ids.map((id) => book(id)).filter(Boolean);
+      if (list.length) return list.slice(0, 12);
+    }
+    return uniquePick(BOOKS, 10);
+  }
+  function renderTier(root, back) {
+    if (!TIER) TIER = { kind: "acak", pool: tierPool("acak"), tiers: { S: [], A: [], B: [], C: [], D: [] }, pick: null };
+    const placed = new Set(Object.values(TIER.tiers).flat());
+    root.innerHTML = `${back}<div class="panel">
+        <h2>Papan Tier List</h2>
+        <div class="chips">
+          <button class="chip ${TIER.kind === "rak" ? "on" : ""}" data-tier-src="rak" type="button">Dari rak saya</button>
+          <button class="chip ${TIER.kind === "acak" ? "on" : ""}" data-tier-src="acak" type="button">Kocok 10 novel</button>
+        </div>
+        <p class="muted">Ketuk novel, lalu ketuk tier S–D.</p>
+        <div class="tier-pool">${TIER.pool
+          .filter((b) => !placed.has(b.id))
+          .map((b) => `<button class="chip ${TIER.pick === b.id ? "on" : ""}" data-tier-pick="${b.id}" type="button">${esc(b.title)}</button>`)
+          .join("") || `<span class="muted">Semua novel sudah masuk tier.</span>`}</div>
+      </div>
+      ${["S", "A", "B", "C", "D"]
+        .map(
+          (tier) => `<button class="tier-row tier-${tier}" data-tier-drop="${tier}" type="button"><b>${tier}</b><span>${
+            TIER.tiers[tier].map((id) => esc(book(id).title)).join(" · ") || "Kosong"
+          }</span></button>`
+        )
+        .join("")}
+      <button class="btn gold wide" id="dlTier" type="button">Unduh Tier List (PNG)</button>`;
+    bindArcadeBack();
+    root.querySelectorAll("[data-tier-src]").forEach((btn) => {
+      btn.onclick = () => {
+        TIER = { kind: btn.dataset.tierSrc, pool: tierPool(btn.dataset.tierSrc), tiers: { S: [], A: [], B: [], C: [], D: [] }, pick: null };
+        renderArcade();
+      };
+    });
+    root.querySelectorAll("[data-tier-pick]").forEach((btn) => {
+      btn.onclick = () => {
+        TIER.pick = Number(btn.dataset.tierPick);
+        renderArcade();
+      };
+    });
+    root.querySelectorAll("[data-tier-drop]").forEach((btn) => {
+      btn.onclick = () => {
+        if (TIER.pick == null) return toast("Pilih novel dulu");
+        const id = TIER.pick;
+        for (const tier of Object.keys(TIER.tiers)) TIER.tiers[tier] = TIER.tiers[tier].filter((x) => x !== id);
+        TIER.tiers[btn.dataset.tierDrop].push(id);
+        TIER.pick = null;
+        renderArcade();
+      };
+    });
+    $("dlTier").onclick = () => {
+      const c = document.createElement("canvas");
+      c.width = 1000;
+      c.height = 1200;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, 1000, 1200);
+      ctx.fillStyle = "#0f766e";
+      ctx.font = "bold 40px sans-serif";
+      ctx.fillText("Tier List 52shuku", 40, 60);
+      const colors = { S: "#f43f5e", A: "#f59e0b", B: "#14b8a6", C: "#99f6e4", D: "#e2e8f0" };
+      ["S", "A", "B", "C", "D"].forEach((tier, i) => {
+        const y = 100 + i * 210;
+        ctx.fillStyle = colors[tier];
+        ctx.fillRect(40, y, 90, 180);
+        ctx.fillStyle = tier === "D" || tier === "C" ? "#1c2430" : "#fff";
+        ctx.font = "bold 42px sans-serif";
+        ctx.fillText(tier, 68, y + 105);
+        ctx.fillStyle = "#1c2430";
+        ctx.font = "22px sans-serif";
+        const titles = TIER.tiers[tier].map((id) => book(id).title).join(" · ") || "—";
+        wrapText(ctx, titles, 150, y + 50, 800, 28);
+      });
+      downloadCanvas(c, "tier-list-52shuku.png");
+    };
+  }
+
+  const QUIZ = [
+    ["Kalau cuma sempat 1 jam, kamu pilih…", [["Manis dan pendek", "manis"], ["Panjang dan epik", "epik"], ["Misteri", "misteri"]]],
+    ["Trope yang bikin lanjut…", [["Kampus", "kampus"], ["Kultivasi", "xianxia"], ["Showbiz", "hiburan"]]],
+    ["Mood malam ini…", [["Santai", "santai"], ["Angst", "angst"], ["Komedi", "komedi"]]],
+    ["Tokoh favorit…", [["Dingin tapi lembut", "dingin"], ["Ceria", "ceria"], ["Kuat dan tegas", "kuat"]]],
+    ["Latar yang kamu cari…", [["Kota modern", "modern"], ["Istana", "istana"], ["Dunia lain", "transmigrasi"]]],
+    ["Panjang ideal…", [["Di bawah 100 hal", "pendek"], ["Sekitar 200 hal", "sedang"], ["Maraton", "panjang"]]],
+    ["Akhir yang kamu suka…", [["Manis tuntas", "manis"], ["Bikin mikir", "misteri"], ["Balas dendam puas", "kuat"]]],
+  ];
+  const ARCH = {
+    manis: ["Penjaga Cerita Manis", ["manis", "romantis", "kampus"]],
+    epik: ["Penjelajah Epik", ["kultivasi", "xianxia", "panjang"]],
+    misteri: ["Pemburu Misteri", ["misteri", "detektif", "horor"]],
+    kampus: ["Anak Kampus Setia", ["kampus", "sekolah"]],
+    xianxia: ["Pendekar Rak Buku", ["kultivasi", "xianxia", "sekte"]],
+    hiburan: ["Penggemar Lampu Panggung", ["hiburan", "aktris", "idol"]],
+    santai: ["Pembaca Sebelum Tidur", ["santai", "harian", "manis"]],
+    angst: ["Penyelam Angst", ["angst", "derita", "pengorbanan"]],
+    komedi: ["Kolektor Cerita Ringan", ["komedi", "kocak", "ringan"]],
+    dingin: ["Pembaca Tokoh Dingin", ["dingin", "tsundere"]],
+    ceria: ["Pembaca Sinar Matahari", ["ceria", "manis"]],
+    kuat: ["Penggemar Tokoh Tangguh", ["kuat", "tangguh"]],
+    modern: ["Penjelajah Kota", ["modern", "kota"]],
+    istana: ["Penjaga Gerbang Istana", ["istana", "kerajaan", "kuno"]],
+    transmigrasi: ["Pelintas Dunia", ["transmigrasi", "masuk ke novel"]],
+    pendek: ["Pemburu Kilat", ["manis"]],
+    sedang: ["Pembaca Ritme Sedang", ["modern"]],
+    panjang: ["Maratoner Novel", ["kultivasi", "istana"]],
+  };
+  let QUIZSTATE = null;
+  function renderQuiz(root, back) {
+    if (!QUIZSTATE) QUIZSTATE = { i: 0, picks: [] };
+    if (QUIZSTATE.i < QUIZ.length) {
+      const [q, opts] = QUIZ[QUIZSTATE.i];
+      root.innerHTML = `${back}<div class="panel"><h2>Tes Kepribadian Pembaca</h2>
+        <p class="muted">Soal ${QUIZSTATE.i + 1} / 7</p>
+        <p><b>${esc(q)}</b></p>
+        <div class="stack">${opts.map((o) => `<button class="btn ghost wide" data-quiz="${esc(o[1])}" type="button">${esc(o[0])}</button>`).join("")}</div></div>`;
+      bindArcadeBack();
+      root.querySelectorAll("[data-quiz]").forEach((btn) => {
+        btn.onclick = () => {
+          QUIZSTATE.picks.push(btn.dataset.quiz);
+          QUIZSTATE.i += 1;
+          renderArcade();
+        };
+      });
+      return;
+    }
+    const tally = {};
+    QUIZSTATE.picks.forEach((p) => {
+      tally[p] = (tally[p] || 0) + 1;
+    });
+    const win = Object.entries(tally).sort((a, b) => b[1] - a[1])[0][0];
+    const [title, keys] = ARCH[win] || ARCH.manis;
+    const matches = BOOKS.filter((b) => matchKeys(b, keys)).slice(0, 5);
+    S.quizTitle = title;
+    save();
+    root.innerHTML = `${back}<div class="panel game-panel"><div class="game-banner tarot-banner"><span class="banner-ico">★</span><div><h2>${esc(title)}</h2><p>Hasil tes kepribadian pembaca</p></div></div>
+      <p>Lencana baru: <b>${esc(title)}</b></p>
+      <button class="btn gold wide" id="dlQuiz" type="button">Unduh Kartu Hasil (PNG)</button>
+      <button class="btn ghost wide mt8" id="quizAgain" type="button">Ulangi tes</button></div>
+      ${matches.map((b) => cardHtml(b)).join("")}`;
+    bindArcadeBack();
+    $("quizAgain").onclick = () => {
+      QUIZSTATE = null;
+      renderArcade();
+    };
+    $("dlQuiz").onclick = () => {
+      const c = document.createElement("canvas");
+      c.width = 900;
+      c.height = 1100;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, 900, 1100);
+      ctx.fillStyle = "#14b8a6";
+      ctx.fillRect(0, 0, 900, 180);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 36px sans-serif";
+      ctx.fillText("Hasil Tes Pembaca", 40, 80);
+      ctx.font = "bold 32px sans-serif";
+      ctx.fillText(title, 40, 140);
+      ctx.fillStyle = "#1c2430";
+      ctx.font = "24px sans-serif";
+      matches.forEach((b, i) => wrapText(ctx, `${i + 1}. ${b.title}`, 40, 250 + i * 70, 820, 28));
+      downloadCanvas(c, "hasil-tes-pembaca.png");
+    };
+  }
+
+  const MOODS = [
+    ["manis", "Butuh Manis", ["manis", "romantis"]],
+    ["angst", "Pengen Angst", ["angst", "derita", "pengorbanan"]],
+    ["santai", "Santai Sebelum Tidur", ["harian", "santai", "manis"]],
+    ["misteri", "Penuh Misteri", ["misteri", "detektif", "horor"]],
+    ["xianxia", "Kultivasi Epik", ["kultivasi", "xianxia"]],
+    ["komedi", "Komedi Ringan", ["komedi", "kocak", "ringan"]],
+  ];
+  let MOOD = { mood: "manis", len: "sedang", picks: [] };
+  function moodLenOk(b, len) {
+    if (len === "kilat") return b.pages < 100;
+    if (len === "sedang") return b.pages >= 100 && b.pages <= 250;
+    return b.pages > 250;
+  }
+  function brewMood() {
+    const mood = MOODS.find((m) => m[0] === MOOD.mood) || MOODS[0];
+    let pool = BOOKS.filter((b) => moodLenOk(b, MOOD.len) && matchKeys(b, mood[2]));
+    if (pool.length < 3) pool = BOOKS.filter((b) => moodLenOk(b, MOOD.len));
+    MOOD.picks = uniquePick(pool, 3);
+  }
+  function renderMood(root, back) {
+    if (!MOOD.picks.length) brewMood();
+    root.innerHTML = `${back}<div class="panel"><h2>Apotek Mood Novel</h2>
+      <div class="chips">${MOODS.map((m) => `<button class="chip ${MOOD.mood === m[0] ? "on" : ""}" data-mood="${m[0]}" type="button">${esc(m[1])}</button>`).join("")}</div>
+      <div class="chips">
+        <button class="chip ${MOOD.len === "kilat" ? "on" : ""}" data-len="kilat" type="button">Kilat &lt;100 hal</button>
+        <button class="chip ${MOOD.len === "sedang" ? "on" : ""}" data-len="sedang" type="button">Sedang 100–250 hal</button>
+        <button class="chip ${MOOD.len === "maraton" ? "on" : ""}" data-len="maraton" type="button">Maraton 250+ hal</button>
+      </div>
+      <div class="rx-card"><b>Resep Bacaan</b><p>3 novel sesuai mood dan waktu bacamu.</p></div>
+      <button class="btn wide" id="moodRefresh" type="button">Racik ulang resep</button></div>
+      ${MOOD.picks.map((b) => cardHtml(b)).join("")}`;
+    bindArcadeBack();
+    root.querySelectorAll("[data-mood]").forEach((btn) => {
+      btn.onclick = () => {
+        MOOD.mood = btn.dataset.mood;
+        brewMood();
+        renderArcade();
+      };
+    });
+    root.querySelectorAll("[data-len]").forEach((btn) => {
+      btn.onclick = () => {
+        MOOD.len = btn.dataset.len;
+        brewMood();
+        renderArcade();
+      };
+    });
+    $("moodRefresh").onclick = () => {
+      brewMood();
+      renderArcade();
+    };
+  }
+
+  let HL = null;
+  function nextHigher() {
+    const a = HL ? HL.b : pick(BOOKS);
+    let b = pick(BOOKS);
+    let guard = 0;
+    while ((b.id === a.id || b.likes === a.likes) && guard++ < 20) b = pick(BOOKS);
+    HL = { a, b, streak: HL ? HL.streak : 0, revealed: false };
+  }
+  function renderHigher(root, back) {
+    if (!HL) nextHigher();
+    root.innerHTML = `${back}<div class="panel">
+        <h2>Tebak Lebih Populer</h2>
+        <p class="muted">Streak ${HL.streak} · Terbaik ${S.hlBest || 0}</p>
+        <div class="hl-grid">
+          <div class="hl-card">${cardHtml(HL.a)}<p class="hl-likes">${HL.a.likes.toLocaleString("id-ID")} suka</p></div>
+          <div class="hl-card">${cardHtml(HL.b, "", { hideLikes: !HL.revealed })}<p class="hl-likes">${HL.revealed ? HL.b.likes.toLocaleString("id-ID") + " suka" : "??? suka"}</p></div>
+        </div>
+        <div class="row2">
+          <button class="btn" id="hlMore" type="button">Lebih Banyak</button>
+          <button class="btn gold" id="hlLess" type="button">Lebih Sedikit</button>
+        </div>
+      </div>`;
+    bindArcadeBack();
+    const guess = (more) => {
+      const win = more ? HL.b.likes > HL.a.likes : HL.b.likes < HL.a.likes;
+      HL.revealed = true;
+      if (win) {
+        HL.streak += 1;
+        if (HL.streak > (S.hlBest || 0)) S.hlBest = HL.streak;
+        addXp(8, "Tebakan tepat");
+        const keep = HL.b;
+        const streak = HL.streak;
+        HL = { a: keep, b: keep, streak, revealed: false };
+        nextHigher();
+        HL.streak = streak;
+      } else {
+        toast("Belum tepat. Streak ulang.");
+        HL.streak = 0;
+        save();
+        nextHigher();
+      }
+      renderArcade();
+    };
+    $("hlMore").onclick = () => guess(true);
+    $("hlLess").onclick = () => guess(false);
+  }
+
+  let TIME = { year: 2024 };
+  function renderTime(root, back) {
+    const years = [...new Set(BOOKS.map((b) => b.year))].sort((a, b) => b - a);
+    if (!years.includes(TIME.year)) TIME.year = years[0];
+    const yearBooks = BOOKS.filter((b) => b.year === TIME.year).sort((a, b) => b.likes - a.likes);
+    const top = yearBooks.slice(0, 10);
+    const nostalgia = yearBooks.length ? yearBooks[Math.floor((TIME.year * 17) % yearBooks.length)] : null;
+    root.innerHTML = `${back}<div class="panel"><h2>Mesin Waktu Tahun Rilis</h2>
+      <div class="row2">
+        <select id="yearSel">${years.map((y) => `<option ${y === TIME.year ? "selected" : ""}>${y}</option>`).join("")}</select>
+        <button class="btn gold" id="spinYear" type="button">Acak tahun</button>
+      </div>
+      <p class="muted">${yearBooks.length.toLocaleString("id-ID")} novel tahun ${TIME.year}</p></div>
+      <div class="list-head"><h2>Top 10 Terpopuler</h2></div>
+      ${top.map((b) => cardHtml(b)).join("")}
+      ${nostalgia ? `<div class="panel"><h2>Pilihan nostalgia</h2>${cardHtml(nostalgia)}</div>` : ""}`;
+    bindArcadeBack();
+    $("yearSel").onchange = (e) => {
+      TIME.year = Number(e.target.value);
+      renderArcade();
+    };
+    $("spinYear").onclick = () => {
+      TIME.year = pick(years);
+      renderArcade();
+    };
+  }
+
   function renderArcade() {
     const root = $("view-arcade");
     if (!DATA) {
@@ -1466,6 +1877,12 @@
         <button style="background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706" data-arcade="guess" type="button">Tebak Genre<small>Cuplikan sinopsis, 4 pilihan</small></button>
         <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="gem" type="button">Peti Hidden Gem<small>Novel yang jarang dilirik</small></button>
         <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="fortune" type="button">Kapsul Buku Keberuntungan<small>Satu kapsul per hari, plus ekstra</small></button>
+        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="tarot" type="button">Ramalan Tarot Buku<small>3 kartu: masa lalu, hari ini, takdir</small></button>
+        <button style="background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706" data-arcade="tier" type="button">Papan Tier List<small>Susun S sampai D, lalu unduh PNG</small></button>
+        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="quiz" type="button">Tes Kepribadian Pembaca<small>7 soal, arketipe, 5 novel cocok</small></button>
+        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="mood" type="button">Apotek Mood Novel<small>Pilih mood dan lama baca</small></button>
+        <button style="background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706" data-arcade="higher" type="button">Tebak Lebih Populer<small>Lebih banyak atau lebih sedikit suka</small></button>
+        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="time" type="button">Mesin Waktu Tahun Rilis<small>Top 10 novel terpopuler per tahun</small></button>
       </div>`;
       return;
     }
@@ -1478,6 +1895,12 @@
     if (ui.arcade === "guess") return renderGuess(root, back);
     if (ui.arcade === "gem") return renderGem(root, back);
     if (ui.arcade === "fortune") return renderFortune(root, back);
+    if (ui.arcade === "tarot") return renderTarot(root, back);
+    if (ui.arcade === "tier") return renderTier(root, back);
+    if (ui.arcade === "quiz") return renderQuiz(root, back);
+    if (ui.arcade === "mood") return renderMood(root, back);
+    if (ui.arcade === "higher") return renderHigher(root, back);
+    if (ui.arcade === "time") return renderTime(root, back);
   }
 
   let VS = null;

@@ -1098,6 +1098,71 @@ select, .exclude {
   padding: 16px;
 }
 
+.quick-modes {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin: 0 0 10px;
+}
+.quick-modes .chip { background: #f0fdfa; border-color: #99f6e4; color: #0f766e; }
+.tarot-banner { background: linear-gradient(120deg, #14b8a6, #f43f5e); }
+.tarot-row { display: grid; gap: 8px; }
+.tarot-card {
+  min-height: 92px;
+  text-align: left;
+  border: 2px solid #99f6e4;
+  border-radius: 14px;
+  background: #f0fdfa;
+  padding: 10px;
+  box-shadow: 0 3px 0 #99f6e4;
+}
+.tarot-card small { display: block; color: #0f766e; font-weight: 900; }
+.tarot-card b { display: block; margin-top: 4px; }
+.tarot-card span { display: block; margin-top: 4px; font-size: 12px; color: #334155; }
+.tarot-card.open { background: #fff; border-color: #f43f5e; }
+.tier-pool { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tier-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 42px 1fr;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  border: 2px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  padding: 8px;
+  margin-bottom: 6px;
+  font-weight: 800;
+}
+.tier-row b {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  border-radius: 10px;
+  color: #fff;
+}
+.tier-S b { background: #f43f5e; }
+.tier-A b { background: #f59e0b; color: #92400e; }
+.tier-B b { background: #14b8a6; }
+.tier-C b { background: #99f6e4; color: #0f766e; }
+.tier-D b { background: #e2e8f0; color: #334155; }
+.tier-row span { font-size: 12px; color: #334155; font-weight: 700; }
+.rx-card {
+  margin: 8px 0;
+  padding: 10px;
+  border-radius: 14px;
+  background: #fffbeb;
+  border: 2px solid #fbbf24;
+}
+.hl-grid { display: grid; gap: 8px; }
+.hl-card .card { margin-bottom: 4px; }
+.hl-likes {
+  margin: 0 0 8px;
+  font-weight: 900;
+  color: #0f766e;
+}
+
 @media (min-width: 481px) {
   body { background: #f8fafc; }
   .app { box-shadow: 0 0 0 1px #e2e8f0; }
