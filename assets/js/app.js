@@ -789,6 +789,7 @@
       map: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 6.5 9 4l6 2.5L20 4v13.5L15 20l-6-2.5L4 20V6.5zM9 6.2v10.1l6 2.5V8.7L9 6.2z"/></svg>`,
     };
     root.innerHTML = `
+      <button class="zona-launch" data-zona type="button"><span>★</span><b>Zona Penulis<small>7 mode pengarang 52shuku</small></b></button>
       <div class="search-row">
         <input class="search" id="q" placeholder="Cari judul, penulis, atau tag" value="${esc(ui.q)}">
         <button class="filter-toggle ${ui.filterOpen || filterOn ? "on" : ""}" id="filterToggle" type="button">Filter</button>
@@ -1227,8 +1228,10 @@
     const pool = gachaPool();
     if (!pool.length) return toast("Kolam kosong, longgarkan saringan");
     const stage = $("gachaStage");
+    if (!stage) return;
     stage.innerHTML = `<div class="gcard flip"><p class="muted">Mengocok kartu…</p></div>`;
     await new Promise((r) => setTimeout(r, 420));
+    if (!$("gachaStage")) return;
     const b = pick(pool);
     const rar = rarity(b);
     if (!S.album.includes(b.id)) S.album.push(b.id);
@@ -1343,6 +1346,7 @@
         <button class="save" id="swipeSave" type="button" ${current ? "" : "disabled"}>♥ Simpan</button>
       </div>`;
     $("arcadeBack").onclick = () => {
+      stopVisual();
       ui.arcade = "";
       renderArcade();
     };
@@ -1451,10 +1455,14 @@
     ui.swipeSeen.push(b.id);
     ui.swipeHist.push({ id: b.id, action, addedWant: action === "save" && !alreadyWant, xp, quest });
     ui.swipePos += 1;
-    setTimeout(() => {
+    const swipeTimer = setTimeout(() => {
       commitSwipe._busy = false;
       if (ui.arcade === "swipe") renderArcade();
     }, 180);
+    onVisualStop(() => {
+      clearTimeout(swipeTimer);
+      commitSwipe._busy = false;
+    });
   }
   function undoSwipe() {
     const last = ui.swipeHist.pop();
@@ -1482,16 +1490,41 @@
       }
     });
     VISUAL_STOP = [];
+    if (CLAW) {
+      CLAW.busy = false;
+      if (CLAW.prize) CLAW.phase = "open";
+      else if (CLAW.phase !== "open") CLAW.phase = "idle";
+    }
+    if (SLOT) SLOT.spinning = false;
+    if (MEM) {
+      MEM.lock = false;
+      MEM.open = [];
+    }
+    if (GASHA) {
+      GASHA.spinning = false;
+      if (GASHA.prize) GASHA.open = true;
+    }
+    if (PLINKO) PLINKO.busy = false;
+    if (CATCH) CATCH.running = false;
+    if (STACK) STACK.running = false;
+    if (WHACK) WHACK.running = false;
+    if (RACE) RACE.running = false;
+    if (PINBALL) PINBALL.busy = false;
+    ui.wheelSpinning = false;
+    AUTHOR_WHEEL.spinning = false;
   }
   function onVisualStop(fn) {
     VISUAL_STOP.push(fn);
   }
   function bindArcadeBack() {
-    $("arcadeBack").onclick = () => {
-      stopVisual();
-      ui.arcade = "";
-      renderArcade();
-    };
+    if ($("arcadeBack")) {
+      $("arcadeBack").onclick = () => {
+        stopVisual();
+        ui.arcade = "";
+        renderArcade();
+      };
+    }
+    bindZonaNav();
   }
   function downloadCanvas(canvas, name) {
     const a = document.createElement("a");
@@ -2769,15 +2802,18 @@
       ctx.fill();
     };
     canvas.onpointerdown = (e) => {
+      e.preventDefault();
       drawing = true;
       canvas.setPointerCapture(e.pointerId);
       dab(e);
     };
     canvas.onpointermove = (e) => {
       if (!drawing) return;
+      e.preventDefault();
       dab(e);
       if (scratched() >= 0.55) reveal();
     };
+    canvas.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
     canvas.onpointerup = () => {
       drawing = false;
       if (scratched() >= 0.55) reveal();
@@ -3069,50 +3105,54 @@
     });
   }
 
-  let FISH = null;
-  function bootFish() {
-    FISH = { phase: "idle", prize: null, tier: "teal" };
+  let PINATA = null;
+  function bootPinata() {
+    PINATA = { taps: 0, open: false, shake: false, prizes: [] };
   }
-  function renderFish(root, back) {
-    if (!FISH) bootFish();
-    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Mancing Novel", "Lempar kail, tunggu umpan, lalu tarik")}
-      <div class="pond" id="pond">
-        <div class="pond-water"></div>
-        <div class="bobber ${FISH.phase}" id="bobber">${FISH.phase === "bite" ? "!" : ""}</div>
-        ${FISH.phase === "bite" ? `<button class="btn coral fish-cue" id="fishPull" type="button">Tarik Sekarang!</button>` : ""}
+  function renderPinata(root, back) {
+    if (!PINATA) bootPinata();
+    const pct = Math.min(100, (PINATA.taps / 5) * 100);
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Pecahkan Piñata Buku", "Ketuk 5 kali, piñata pecah, 5 novel jatuh")}
+      <div class="pinata-field">
+        <i class="pinata-string"></i>
+        <button class="pinata ${PINATA.shake ? "shake" : ""} ${PINATA.open ? "burst" : ""} crack-${Math.min(5, PINATA.taps)}" id="pinataTap" type="button" aria-label="Ketuk piñata">
+          <span class="pinata-body"></span>
+          <span class="pinata-fringe"></span>
+        </button>
       </div>
-      <button class="btn mint wide" id="fishCast" type="button" ${FISH.phase === "wait" || FISH.phase === "bite" ? "disabled" : ""}>Lempar Kail</button>
-      <div id="fishPrize">${FISH.prize ? prizeCard(FISH.prize, "Hasil pancingan") : `<p class="muted">Emas super populer, coral populer, teal hidden gem.</p>`}</div>
+      <div class="pinata-progress" aria-label="Kemajuan piñata"><i style="width:${pct}%"></i></div>
+      <p class="muted pinata-count">${PINATA.taps}/5</p>
+      ${
+        PINATA.open
+          ? `${PINATA.prizes.map((b) => prizeCard(b, "Hadiah piñata")).join("")}<button class="btn gold wide" id="pinataAgain" type="button">Piñata Baru</button>`
+          : `<button class="btn coral wide" id="pinataBtn" type="button">Pukul Piñata</button>`
+      }
     </div>`;
     bindArcadeBack();
-    $("fishCast").onclick = () => {
-      if (FISH.phase === "wait" || FISH.phase === "bite") return;
-      FISH.phase = "wait";
-      FISH.prize = null;
+    const hit = () => {
+      if (PINATA.open) return;
+      PINATA.taps += 1;
+      PINATA.shake = true;
+      if (PINATA.taps >= 5) {
+        PINATA.open = true;
+        PINATA.prizes = uniquePick(BOOKS, 5);
+        addXp(12, "Piñata buku");
+        celebrate();
+      }
       renderArcade();
-      const wait = 1200 + Math.floor(Math.random() * 1800);
-      const t1 = setTimeout(() => {
-        FISH.phase = "bite";
-        renderArcade();
-        const t2 = setTimeout(() => {
-          if (FISH.phase === "bite") {
-            FISH.phase = "idle";
-            toast("Ikan lolos. Coba lagi.");
-            renderArcade();
-          }
-        }, 1400);
-        onVisualStop(() => clearTimeout(t2));
-      }, wait);
-      onVisualStop(() => clearTimeout(t1));
+      const t = setTimeout(() => {
+        if (!PINATA) return;
+        PINATA.shake = false;
+        const el = $("pinataTap");
+        if (el) el.classList.remove("shake");
+      }, 280);
+      onVisualStop(() => clearTimeout(t));
     };
-    if ($("fishPull")) {
-      $("fishPull").onclick = () => {
-        if (FISH.phase !== "bite") return;
-        const roll = Math.random();
-        FISH.tier = roll > 0.82 ? "gold" : roll > 0.5 ? "coral" : "teal";
-        FISH.prize = pickByTier(FISH.tier);
-        FISH.phase = "idle";
-        addXp(8, "Mancing novel");
+    $("pinataTap").onclick = hit;
+    if ($("pinataBtn")) $("pinataBtn").onclick = hit;
+    if ($("pinataAgain")) {
+      $("pinataAgain").onclick = () => {
+        bootPinata();
         renderArcade();
       };
     }
@@ -3369,8 +3409,8 @@
     STACK = {
       running: false,
       done: false,
-      floors: [{ left: 14, width: 72, color: "teal", book: null }],
-      cur: { left: 0, width: 72, dir: 1, color: "coral" },
+      floors: [{ left: 10, width: 80, color: "teal", book: null }],
+      cur: { left: 0, width: 80, dir: 1, color: "coral" },
       haul: [],
     };
   }
@@ -3392,9 +3432,9 @@
       </div>
       <button class="btn coral wide" id="stackDrop" type="button">${STACK.done ? "Main Lagi" : STACK.running ? "Tumpuk!" : "Mulai Menara"}</button>
       <div id="stackHaul">${
-        STACK.done
-          ? STACK.haul.map((b) => prizeCard(b, "Lantai menara")).join("") || `<p class="muted">Belum ada lantai yang menempel.</p>`
-          : `<p class="muted">Setiap tumpukan yang pas menambah 1 novel 52shuku.</p>`
+        STACK.haul.length
+          ? STACK.haul.map((b) => prizeCard(b, "Lantai menara")).join("")
+          : `<p class="muted">Setiap tumpukan yang pas langsung menambah 1 novel 52shuku.</p>`
       }</div>
     </div>`;
     bindArcadeBack();
@@ -3415,7 +3455,7 @@
     const left = Math.max(STACK.cur.left, top.left);
     const right = Math.min(STACK.cur.left + STACK.cur.width, top.left + top.width);
     const overlap = right - left;
-    if (overlap < 8) {
+    if (overlap < 4) {
       STACK.running = false;
       STACK.done = true;
       const height = Math.max(0, STACK.floors.length - 1);
@@ -3451,7 +3491,7 @@
       }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      const speed = 38 + STACK.floors.length * 3;
+      const speed = 16 + STACK.floors.length * 1.1;
       STACK.cur.left += STACK.cur.dir * speed * dt;
       if (STACK.cur.left <= 0) {
         STACK.cur.left = 0;
@@ -3473,6 +3513,872 @@
     });
   }
 
+  let WHACK = null;
+  let WHACK_TIMER = 0;
+  function bootWhack() {
+    WHACK = { running: false, done: false, left: 20, holes: Array(9).fill(null), haul: [] };
+  }
+  function renderWhack(root, back) {
+    if (!WHACK) bootWhack();
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Pukul Buku Muncul", "Ketuk buku teal atau emas selama 20 detik")}
+      <p class="muted" id="whackHud">Waktu ${Math.ceil(WHACK.left)}s · Tertangkap ${WHACK.haul.length}</p>
+      <div class="whack-grid">${WHACK.holes
+        .map((h, i) => `<button class="whack-hole ${h ? h.color : ""}" data-whack="${i}" type="button">${h ? "▣" : ""}</button>`)
+        .join("")}</div>
+      <button class="btn coral wide" id="whackStart" type="button">${WHACK.done ? "Main Lagi" : WHACK.running ? "Sedang Main" : "Mulai 20 Detik"}</button>
+      <div id="whackHaul">${
+        WHACK.haul.length
+          ? WHACK.haul.map((b) => prizeCard(b, "Buku tertangkap")).join("")
+          : `<p class="muted">Buku yang dipukul langsung masuk daftar hasil.</p>`
+      }</div>
+    </div>`;
+    bindArcadeBack();
+    $("whackStart").onclick = () => {
+      if (WHACK.running) return;
+      bootWhack();
+      WHACK.running = true;
+      renderArcade();
+      startWhackLoop();
+    };
+    root.querySelectorAll("[data-whack]").forEach((btn) => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.whack);
+        const hole = WHACK.holes[i];
+        if (!WHACK.running || !hole) return;
+        if (hole.color !== "coral" && !WHACK.haul.some((b) => b.id === hole.book.id)) WHACK.haul.push(hole.book);
+        WHACK.holes[i] = null;
+        renderArcade();
+      };
+    });
+    if (WHACK.running) startWhackLoop();
+  }
+  function startWhackLoop() {
+    if (!WHACK || !WHACK.running || WHACK_TIMER) return;
+    let spawn = 0;
+    let last = performance.now();
+    const tick = (now) => {
+      if (!WHACK || !WHACK.running || ui.arcade !== "whack") {
+        WHACK_TIMER = 0;
+        return;
+      }
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      WHACK.left = Math.max(0, WHACK.left - dt);
+      spawn += dt;
+      WHACK.holes = WHACK.holes.map((h) => {
+        if (!h) return null;
+        h.life -= dt;
+        return h.life > 0 ? h : null;
+      });
+      if (spawn > 0.7) {
+        spawn = 0;
+        const empty = WHACK.holes.map((h, i) => (h ? -1 : i)).filter((i) => i >= 0);
+        if (empty.length) {
+          const i = pick(empty);
+          WHACK.holes[i] = {
+            book: pick(BOOKS),
+            color: pick(["teal", "gold", "coral"]),
+            life: 1.6,
+          };
+        }
+      }
+      if ($("whackHud")) $("whackHud").textContent = `Waktu ${Math.ceil(WHACK.left)}s · Tertangkap ${WHACK.haul.length}`;
+      document.querySelectorAll("[data-whack]").forEach((btn) => {
+        const h = WHACK.holes[Number(btn.dataset.whack)];
+        btn.className = "whack-hole " + (h ? h.color : "");
+        btn.textContent = h ? "▣" : "";
+      });
+      if (WHACK.left <= 0) {
+        WHACK.running = false;
+        WHACK.done = true;
+        WHACK_TIMER = 0;
+        addXp(Math.min(20, 6 + WHACK.haul.length * 2), "Pukul buku");
+        renderArcade();
+        return;
+      }
+      WHACK_TIMER = requestAnimationFrame(tick);
+    };
+    WHACK_TIMER = requestAnimationFrame(tick);
+    onVisualStop(() => {
+      if (WHACK) WHACK.running = false;
+      cancelAnimationFrame(WHACK_TIMER);
+      WHACK_TIMER = 0;
+    });
+  }
+
+  const RACE_GENRES = [
+    ["Modern", ["modern"]],
+    ["Kultivasi", ["kultivasi", "xianxia"]],
+    ["Istana", ["istana", "kerajaan", "kuno"]],
+    ["Misteri", ["misteri", "detektif"]],
+  ];
+  let RACE = null;
+  let RACE_RAF = 0;
+  function bootRace() {
+    RACE = { pick: "", running: false, done: false, pos: [0, 0, 0, 0], winner: -1, prizes: [] };
+  }
+  function topGenreBooks(keys, n) {
+    const pool = BOOKS.filter((b) => keys.some((k) => hay(b).includes(k))).sort((a, b) => b.likes - a.likes);
+    return (pool.length ? pool : BOOKS).slice(0, n);
+  }
+  function renderRace(root, back) {
+    if (!RACE) bootRace();
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Balap 4 Genre", "Pilih jagoanmu, lalu tonton sampai garis akhir")}
+      <div class="race-picks">${RACE_GENRES.map((g, i) => `<button class="chip ${RACE.pick === g[0] ? "on" : ""}" data-race="${i}" type="button">${g[0]}</button>`).join("")}</div>
+      <div class="race-tracks">${RACE_GENRES.map((g, i) => `<div class="race-lane"><b>${g[0]}</b><i class="race-car ${["teal", "coral", "gold", "teal"][i]}" style="left:${RACE.pos[i]}%"></i></div>`).join("")}</div>
+      <button class="btn gold wide" id="raceStart" type="button" ${!RACE.pick || RACE.running ? "disabled" : ""}>${RACE.done ? "Balap Lagi" : "Mulai Balapan"}</button>
+      <div id="raceOut">${
+        RACE.done
+          ? `<p class="prize-note">Pemenang: ${esc(RACE_GENRES[RACE.winner][0])}${RACE.pick === RACE_GENRES[RACE.winner][0] ? " · Tebakanmu tepat!" : ""}</p>${RACE.prizes.map((b) => prizeCard(b, "Novel genre juara")).join("")}`
+          : `<p class="muted">3 novel teratas dari genre pemenang akan muncul di garis akhir.</p>`
+      }</div>
+    </div>`;
+    bindArcadeBack();
+    root.querySelectorAll("[data-race]").forEach((btn) => {
+      btn.onclick = () => {
+        if (RACE.running) return;
+        RACE.pick = RACE_GENRES[Number(btn.dataset.race)][0];
+        renderArcade();
+      };
+    });
+    $("raceStart").onclick = () => {
+      if (!RACE.pick || RACE.running) return;
+      if (RACE.done) bootRaceKeepPick();
+      RACE.running = true;
+      RACE.done = false;
+      RACE.pos = [0, 0, 0, 0];
+      renderArcade();
+      startRaceLoop();
+    };
+    if (RACE.running) startRaceLoop();
+  }
+  function bootRaceKeepPick() {
+    const pickName = RACE.pick;
+    bootRace();
+    RACE.pick = pickName;
+  }
+  function startRaceLoop() {
+    if (!RACE || !RACE.running || RACE_RAF) return;
+    const tick = () => {
+      if (!RACE || !RACE.running || ui.arcade !== "race") {
+        RACE_RAF = 0;
+        return;
+      }
+      RACE.pos = RACE.pos.map((p) => Math.min(100, p + 0.7 + Math.random() * 1.4));
+      document.querySelectorAll(".race-car").forEach((el, i) => {
+        el.style.left = RACE.pos[i] + "%";
+      });
+      const win = RACE.pos.findIndex((p) => p >= 100);
+      if (win >= 0) {
+        RACE.running = false;
+        RACE.done = true;
+        RACE.winner = win;
+        RACE.prizes = topGenreBooks(RACE_GENRES[win][1], 3);
+        const bonus = RACE.pick === RACE_GENRES[win][0];
+        addXp(bonus ? 16 : 8, bonus ? "Balap genre tepat" : "Balap genre");
+        RACE_RAF = 0;
+        renderArcade();
+        return;
+      }
+      RACE_RAF = requestAnimationFrame(tick);
+    };
+    RACE_RAF = requestAnimationFrame(tick);
+    onVisualStop(() => {
+      if (RACE) RACE.running = false;
+      cancelAnimationFrame(RACE_RAF);
+      RACE_RAF = 0;
+    });
+  }
+
+  let PINBALL = null;
+  let PINBALL_RAF = 0;
+  function bootPinball() {
+    PINBALL = { busy: false, score: 0, prize: null };
+  }
+  function renderPinball(root, back) {
+    if (!PINBALL) bootPinball();
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Pinball Mini Novel", "Tarik, tembak, pantulkan bola ke slot hadiah")}
+      <canvas id="pinballCanvas" width="366" height="280"></canvas>
+      <p class="muted" id="pinballHud">Skor ${PINBALL.score}</p>
+      <button class="btn coral wide" id="pinballShoot" type="button" ${PINBALL.busy ? "disabled" : ""}>Tarik & Tembak</button>
+      <div id="pinballPrize">${PINBALL.prize ? prizeCard(PINBALL.prize, "Hadiah pinball · skor " + PINBALL.score) : `<p class="muted">Bola memantul di bumper teal, coral, dan emas.</p>`}</div>
+    </div>`;
+    bindArcadeBack();
+    const canvas = $("pinballCanvas");
+    const ctx = canvas.getContext("2d");
+    const bumpers = [
+      { x: 90, y: 90, c: "#14b8a6" },
+      { x: 183, y: 70, c: "#f59e0b" },
+      { x: 276, y: 90, c: "#f43f5e" },
+      { x: 130, y: 150, c: "#f43f5e" },
+      { x: 236, y: 150, c: "#14b8a6" },
+    ];
+    const draw = (ball) => {
+      ctx.clearRect(0, 0, 366, 280);
+      ctx.fillStyle = "#f0fdfa";
+      ctx.fillRect(0, 0, 366, 280);
+      bumpers.forEach((b) => {
+        ctx.fillStyle = b.c;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 16, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillRect(148, 248, 70, 24);
+      ctx.fillStyle = "#92400e";
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Hadiah", 183, 264);
+      if (ball) {
+        ctx.fillStyle = "#1c2430";
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+    draw(null);
+    $("pinballShoot").onclick = () => {
+      if (PINBALL.busy) return;
+      PINBALL.busy = true;
+      PINBALL.prize = null;
+      PINBALL.score = 0;
+      renderArcade();
+      const ball = { x: 183, y: 250, vx: (Math.random() - 0.5) * 3.2, vy: -6.2 };
+      let frames = 0;
+      const tick = () => {
+        if (!PINBALL || ui.arcade !== "pinball") {
+          PINBALL_RAF = 0;
+          return;
+        }
+        frames += 1;
+        ball.vy += 0.16;
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+        if (ball.x < 10 || ball.x > 356) ball.vx *= -1;
+        if (ball.y < 10) ball.vy *= -1;
+        bumpers.forEach((bp) => {
+          const dx = ball.x - bp.x;
+          const dy = ball.y - bp.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 23 && d > 0) {
+            ball.vx = (dx / d) * 4.2;
+            ball.vy = (dy / d) * 4.2;
+            PINBALL.score += 10;
+          }
+        });
+        const live = $("pinballCanvas");
+        if (live) {
+          const c2 = live.getContext("2d");
+          c2.clearRect(0, 0, 366, 280);
+          c2.fillStyle = "#f0fdfa";
+          c2.fillRect(0, 0, 366, 280);
+          bumpers.forEach((b) => {
+            c2.fillStyle = b.c;
+            c2.beginPath();
+            c2.arc(b.x, b.y, 16, 0, Math.PI * 2);
+            c2.fill();
+          });
+          c2.fillStyle = "#f59e0b";
+          c2.fillRect(148, 248, 70, 24);
+          c2.fillStyle = "#1c2430";
+          c2.beginPath();
+          c2.arc(ball.x, ball.y, 7, 0, Math.PI * 2);
+          c2.fill();
+        }
+        if ($("pinballHud")) $("pinballHud").textContent = "Skor " + PINBALL.score;
+        if (ball.y > 268 || frames > 420) {
+          PINBALL.busy = false;
+          PINBALL.prize = pick(BOOKS);
+          addXp(8, "Pinball novel");
+          PINBALL_RAF = 0;
+          renderArcade();
+          return;
+        }
+        PINBALL_RAF = requestAnimationFrame(tick);
+      };
+      PINBALL_RAF = requestAnimationFrame(tick);
+      onVisualStop(() => {
+        if (PINBALL) PINBALL.busy = false;
+        cancelAnimationFrame(PINBALL_RAF);
+        PINBALL_RAF = 0;
+      });
+    };
+  }
+
+  let SAFE = null;
+  function bootSafe() {
+    SAFE = { secret: 1 + Math.floor(Math.random() * 50), tries: 0, hint: "Tebak angka 1 sampai 50.", open: false, prize: null };
+  }
+  function renderSafe(root, back) {
+    if (!SAFE) bootSafe();
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Buka Brankas Emas", "Tebak angka 1–50, brankas kasih petunjuk")}
+      <div class="safe-box ${SAFE.open ? "open" : ""}">🔒</div>
+      <p class="safe-hint" id="safeHint">${esc(SAFE.hint)}</p>
+      <div class="safe-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => `<button class="chip" data-safe-digit="${n}" type="button">${n}</button>`).join("")}</div>
+      <input class="search" id="safeInput" inputmode="numeric" placeholder="Angka 1–50" ${SAFE.open ? "disabled" : ""}>
+      <button class="btn gold wide" id="safeGuess" type="button" ${SAFE.open ? "disabled" : ""}>Coba Buka</button>
+      <div id="safePrize">${SAFE.open && SAFE.prize ? prizeCard(SAFE.prize, "Brankas terbuka setelah " + SAFE.tries + " tebakan") : ""}</div>
+      ${SAFE.open ? `<button class="btn mint wide" id="safeAgain" type="button">Brankas Baru</button>` : ""}
+    </div>`;
+    bindArcadeBack();
+    let typed = "";
+    root.querySelectorAll("[data-safe-digit]").forEach((btn) => {
+      btn.onclick = () => {
+        if (SAFE.open) return;
+        typed = (typed + btn.dataset.safeDigit).slice(0, 2);
+        $("safeInput").value = typed;
+      };
+    });
+    $("safeGuess").onclick = () => {
+      if (SAFE.open) return;
+      const n = Number($("safeInput").value);
+      if (!n || n < 1 || n > 50) {
+        SAFE.hint = "Masukkan angka 1 sampai 50.";
+        $("safeHint").textContent = SAFE.hint;
+        return;
+      }
+      SAFE.tries += 1;
+      if (n === SAFE.secret) {
+        SAFE.open = true;
+        SAFE.hint = "Brankas terbuka!";
+        const top = BOOKS.slice().sort((a, b) => b.likes - a.likes).slice(0, 12);
+        SAFE.prize = pick(top);
+        addXp(12, "Brankas emas");
+        renderArcade();
+        return;
+      }
+      const diff = Math.abs(n - SAFE.secret);
+      if (diff <= 3) SAFE.hint = "Dekat!";
+      else if (n > SAFE.secret) SAFE.hint = "Terlalu tinggi";
+      else SAFE.hint = "Terlalu rendah";
+      $("safeHint").textContent = SAFE.hint;
+      $("safeInput").value = "";
+      typed = "";
+    };
+    if ($("safeAgain")) {
+      $("safeAgain").onclick = () => {
+        bootSafe();
+        renderArcade();
+      };
+    }
+  }
+
+  const SOUP_INGS = [
+    ["Manis", ["manis", "romantis"]],
+    ["Angst", ["angst", "tragedi", "sedih"]],
+    ["Misteri", ["misteri", "detektif"]],
+    ["Kultivasi", ["kultivasi", "xianxia"]],
+    ["Komedi", ["komedi", "lucu"]],
+    ["Slow Burn", ["slow burn", "pelan"]],
+    ["Istana", ["istana", "kerajaan"]],
+    ["Hiburan", ["hiburan", "idol"]],
+  ];
+  let SOUP = null;
+  function bootSoup() {
+    SOUP = { picks: [], stirring: false, menu: [] };
+  }
+  function renderSoup(root, back) {
+    if (!SOUP) bootSoup();
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Dapur Ramuan Cerita", "Pilih 3 rasa, aduk, lalu sajikan 3 novel")}
+      <div class="soup-pot ${SOUP.stirring ? "stir" : ""}" id="soupPot"><span>🍲</span></div>
+      <div class="soup-ings">${SOUP_INGS.map((ing) => `<button class="chip ${SOUP.picks.includes(ing[0]) ? "on" : ""}" data-soup="${esc(ing[0])}" type="button">${esc(ing[0])}</button>`).join("")}</div>
+      <p class="muted">Dipilih ${SOUP.picks.length}/3</p>
+      <button class="btn coral wide" id="soupCook" type="button" ${SOUP.picks.length !== 3 || SOUP.stirring ? "disabled" : ""}>Aduk & Sajikan</button>
+      <div id="soupMenu">${SOUP.menu.length ? `<p class="prize-note">Menu Bacaan</p>${SOUP.menu.map((b) => prizeCard(b, "Ramuan " + SOUP.picks.join(" + "))).join("")}` : ""}</div>
+    </div>`;
+    bindArcadeBack();
+    root.querySelectorAll("[data-soup]").forEach((btn) => {
+      btn.onclick = () => {
+        if (SOUP.stirring) return;
+        const name = btn.dataset.soup;
+        if (SOUP.picks.includes(name)) SOUP.picks = SOUP.picks.filter((x) => x !== name);
+        else if (SOUP.picks.length < 3) SOUP.picks.push(name);
+        else toast("Cukup 3 bahan");
+        SOUP.menu = [];
+        renderArcade();
+      };
+    });
+    $("soupCook").onclick = () => {
+      if (SOUP.picks.length !== 3 || SOUP.stirring) return;
+      SOUP.stirring = true;
+      SOUP.menu = [];
+      renderArcade();
+      const t = setTimeout(() => {
+        const keys = SOUP.picks.flatMap((name) => (SOUP_INGS.find((x) => x[0] === name) || [name, [name.toLowerCase()]])[1]);
+        SOUP.menu = booksMatching(keys, 3);
+        if (SOUP.menu.length < 3) {
+          const extra = uniquePick(BOOKS.filter((b) => !SOUP.menu.some((x) => x.id === b.id)), 3 - SOUP.menu.length);
+          SOUP.menu = SOUP.menu.concat(extra);
+        }
+        SOUP.stirring = false;
+        addXp(10, "Ramuan cerita");
+        renderArcade();
+      }, 900);
+      onVisualStop(() => {
+        clearTimeout(t);
+        if (SOUP) SOUP.stirring = false;
+      });
+    };
+  }
+
+
+  const AUTHOR_GENRES = [
+    ["Semua", []],
+    ["Modern", ["modern"]],
+    ["Kultivasi", ["kultivasi", "xianxia"]],
+    ["Istana", ["istana", "kerajaan", "kuno"]],
+    ["Misteri", ["misteri", "detektif"]],
+    ["Hiburan", ["hiburan", "idol"]],
+  ];
+  function authorRows(genreKeys) {
+    const map = authorMap();
+    return [...map.entries()]
+      .map(([name, list]) => {
+        const books = genreKeys && genreKeys.length ? list.filter((b) => genreKeys.some((k) => hay(b).includes(k))) : list;
+        return {
+          name,
+          n: books.length,
+          likes: books.reduce((s, b) => s + b.likes, 0),
+          books,
+        };
+      })
+      .filter((r) => r.n > 0);
+  }
+  function authorProfile(name) {
+    const list = authorMap().get(name) || [];
+    const bag = {};
+    list.forEach((b) => {
+      if (b.genre) bag[b.genre.toLowerCase()] = (bag[b.genre.toLowerCase()] || 0) + 2;
+      (b.tags || []).forEach((t) => {
+        const k = String(t).toLowerCase();
+        bag[k] = (bag[k] || 0) + 1;
+      });
+    });
+    return { name, list, bag, likes: list.reduce((s, b) => s + b.likes, 0) };
+  }
+  function authorSimilarity(a, b) {
+    const keys = new Set([...Object.keys(a.bag), ...Object.keys(b.bag)]);
+    let dot = 0;
+    let na = 0;
+    let nb = 0;
+    keys.forEach((k) => {
+      const x = a.bag[k] || 0;
+      const y = b.bag[k] || 0;
+      dot += x * y;
+      na += x * x;
+      nb += y * y;
+    });
+    if (!na || !nb) return 0;
+    return dot / Math.sqrt(na * nb);
+  }
+  function sharedAuthorTags(a, b) {
+    return Object.keys(a.bag)
+      .filter((k) => b.bag[k])
+      .sort((x, y) => b.bag[y] + a.bag[y] - (b.bag[x] + a.bag[x]))
+      .slice(0, 3);
+  }
+  function topWorks(name, n) {
+    return (authorMap().get(name) || []).slice().sort((a, b) => b.likes - a.likes).slice(0, n);
+  }
+  function signatureGenres(name) {
+    const count = {};
+    (authorMap().get(name) || []).forEach((b) => {
+      if (!b.genre) return;
+      count[b.genre] = (count[b.genre] || 0) + 1;
+    });
+    return Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 2).map((x) => x[0]);
+  }
+
+  let RADAR_A = { q: "", name: "" };
+  function renderAuthorRadar(root, back) {
+    const map = authorMap();
+    const top = authorRows().sort((a, b) => b.likes - a.likes).slice(0, 8);
+    const q = RADAR_A.q.trim().toLowerCase();
+    const hits = q ? [...map.keys()].filter((n) => n.toLowerCase().includes(q)).slice(0, 6) : [];
+    let similar = [];
+    if (RADAR_A.name && map.has(RADAR_A.name)) {
+      const base = authorProfile(RADAR_A.name);
+      similar = [...map.keys()]
+        .filter((n) => n !== RADAR_A.name)
+        .map((n) => {
+          const other = authorProfile(n);
+          const raw = authorSimilarity(base, other);
+          return {
+            name: n,
+            pct: Math.min(99, Math.max(40, Math.round(raw * 100))),
+            raw,
+            tags: sharedAuthorTags(base, other),
+            works: topWorks(n, 3),
+          };
+        })
+        .sort((a, b) => b.raw - a.raw)
+        .slice(0, 5);
+    }
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Radar Penulis Kembar", "Cari penulis, lalu lihat 5 yang paling mirip")}
+      <input class="search" id="radarAuthorQ" placeholder="Cari penulis" value="${esc(RADAR_A.q)}">
+      <div class="chips">${top.map((r) => `<button class="chip ${RADAR_A.name === r.name ? "on" : ""}" data-radar-author="${esc(r.name)}" type="button">${esc(r.name)}</button>`).join("")}</div>
+      <div class="orbit-hits">${hits.map((n) => `<button class="chip" data-radar-author="${esc(n)}" type="button">${esc(n)}</button>`).join("")}</div>
+    </div>
+    ${
+      RADAR_A.name
+        ? `<div class="panel"><h2>${esc(RADAR_A.name)}</h2><p class="muted">5 penulis paling mirip dari genre dan tag</p></div>
+          ${similar
+            .map(
+              (s) => `<article class="panel author-sim">
+                <div class="author-sim-head"><b>${esc(s.name)}</b><span class="orbit-score">${s.pct}% mirip</span></div>
+                <div class="tags">${s.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("") || `<span class="tag">mirip</span>`}</div>
+                ${s.works.map((b) => `<button class="author-work" data-open="${b.id}" type="button">${esc(b.title)}</button>`).join("")}
+                <button class="mini" data-radar-author="${esc(s.name)}" type="button">Lihat penulis ini</button>
+              </article>`
+            )
+            .join("")}`
+        : `<p class="muted">Pilih penulis dari daftar teratas atau hasil pencarian.</p>`
+    }`;
+    bindArcadeBack();
+    $("radarAuthorQ").oninput = (e) => {
+      RADAR_A.q = e.target.value;
+      renderArcade();
+      $("radarAuthorQ").focus();
+      $("radarAuthorQ").setSelectionRange(RADAR_A.q.length, RADAR_A.q.length);
+    };
+    root.querySelectorAll("[data-radar-author]").forEach((btn) => {
+      btn.onclick = () => {
+        RADAR_A.name = btn.dataset.radarAuthor;
+        RADAR_A.q = "";
+        renderArcade();
+      };
+    });
+  }
+
+  let ATOUR = null;
+  function startAuthorTourney() {
+    const pool = authorRows()
+      .filter((r) => r.n >= 3)
+      .sort((a, b) => b.likes - a.likes)
+      .slice(0, 8)
+      .map((r) => r.name);
+    ATOUR = { round: pool, next: [], i: 0, champ: null };
+  }
+  function authorDuelCard(name) {
+    const works = topWorks(name, 3);
+    const genres = signatureGenres(name);
+    return `<article class="panel author-duel">
+      <h3>${esc(name)}</h3>
+      <div class="tags">${genres.map((g) => `<span class="tag lead">${esc(g)}</span>`).join("")}</div>
+      ${works.map((b) => `<button class="author-work" data-open="${b.id}" type="button">${esc(b.title)} · ♥ ${fmtLikes(b.likes)}</button>`).join("")}
+      <button class="btn mint wide" data-author-pick="${esc(name)}" type="button">Pilih ${esc(name)}</button>
+    </article>`;
+  }
+  function renderAuthorDuel(root, back) {
+    if (!ATOUR) startAuthorTourney();
+    if (ATOUR.champ) {
+      root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Penulis Juara", "Turnamen 8 pengarang selesai")}
+        <h2>${esc(ATOUR.champ)}</h2>
+        ${topWorks(ATOUR.champ, 3).map((b) => cardHtml(b)).join("")}
+        <button class="btn gold wide" id="authorTourneyAgain" type="button">Turnamen Baru</button>
+      </div>`;
+      bindArcadeBack();
+      $("authorTourneyAgain").onclick = () => {
+        startAuthorTourney();
+        renderArcade();
+      };
+      return;
+    }
+    const a = ATOUR.round[ATOUR.i];
+    const b = ATOUR.round[ATOUR.i + 1];
+    const stage = ATOUR.round.length === 8 ? "Perempat final" : ATOUR.round.length === 4 ? "Semifinal" : "Final";
+    root.innerHTML = `${back}<div class="panel"><h2>Turnamen Duel Penulis</h2><p class="muted">${stage}</p></div>
+      ${authorDuelCard(a)}${authorDuelCard(b)}`;
+    bindArcadeBack();
+    root.querySelectorAll("[data-author-pick]").forEach((btn) => {
+      btn.onclick = () => {
+        ATOUR.next.push(btn.dataset.authorPick);
+        ATOUR.i += 2;
+        if (ATOUR.i >= ATOUR.round.length) {
+          if (ATOUR.next.length === 1) {
+            ATOUR.champ = ATOUR.next[0];
+            addXp(16, "Penulis juara");
+          } else {
+            ATOUR.round = ATOUR.next;
+            ATOUR.next = [];
+            ATOUR.i = 0;
+          }
+        }
+        renderArcade();
+      };
+    });
+  }
+
+  let HOF = { sort: "likes", genre: "Semua", name: "" };
+  function renderHall(root, back) {
+    const map = authorMap();
+    if (HOF.name && map.has(HOF.name)) {
+      const list = map.get(HOF.name).slice().sort((a, b) => b.likes - a.likes);
+      root.innerHTML = `${back}<button class="mini" id="hofBack" type="button">Kembali ke Hall of Fame</button>
+        <div class="panel"><h2>${esc(HOF.name)}</h2><p class="muted">${list.length} novel</p></div>
+        ${list.map((b) => cardHtml(b)).join("")}`;
+      bindArcadeBack();
+      $("hofBack").onclick = () => {
+        HOF.name = "";
+        renderArcade();
+      };
+      return;
+    }
+    const keys = (AUTHOR_GENRES.find((g) => g[0] === HOF.genre) || AUTHOR_GENRES[0])[1];
+    const rows = authorRows(keys).sort((a, b) => (HOF.sort === "works" ? b.n - a.n || b.likes - a.likes : b.likes - a.likes || b.n - a.n));
+    const top = rows.slice(0, 20);
+    const podium = [top[1], top[0], top[2]].filter(Boolean);
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Hall of Fame Penulis 52shuku", "Podium dan 20 penulis teratas")}
+      <div class="chips">
+        <button class="chip ${HOF.sort === "likes" ? "on" : ""}" data-hof-sort="likes" type="button">Total Suka</button>
+        <button class="chip ${HOF.sort === "works" ? "on" : ""}" data-hof-sort="works" type="button">Jumlah Karya</button>
+      </div>
+      <div class="chips">${AUTHOR_GENRES.map((g) => `<button class="chip ${HOF.genre === g[0] ? "on" : ""}" data-hof-genre="${g[0]}" type="button">${g[0]}</button>`).join("")}</div>
+    </div>
+    <div class="hof-podium">${podium
+      .map((r) => {
+        const rank = top.indexOf(r) + 1;
+        return `<button class="hof-step rank-${rank}" data-hof-author="${esc(r.name)}" type="button"><b>#${rank}</b><span>${esc(r.name)}</span><small>${r.likes.toLocaleString("id-ID")} suka · ${r.n} karya</small></button>`;
+      })
+      .join("")}</div>
+    ${top
+      .map(
+        (r, i) => `<button class="author-row" data-hof-author="${esc(r.name)}" type="button"><b>${i + 1}. ${esc(r.name)}</b><span>${r.n} novel · ${r.likes.toLocaleString("id-ID")} suka</span></button>`
+      )
+      .join("")}`;
+    bindArcadeBack();
+    root.querySelectorAll("[data-hof-sort]").forEach((btn) => {
+      btn.onclick = () => {
+        HOF.sort = btn.dataset.hofSort;
+        renderArcade();
+      };
+    });
+    root.querySelectorAll("[data-hof-genre]").forEach((btn) => {
+      btn.onclick = () => {
+        HOF.genre = btn.dataset.hofGenre;
+        renderArcade();
+      };
+    });
+    root.querySelectorAll("[data-hof-author]").forEach((btn) => {
+      btn.onclick = () => {
+        HOF.name = btn.dataset.hofAuthor;
+        renderArcade();
+      };
+    });
+  }
+
+
+  const ZONA_MODES = [
+    ["hof", "Hall of Fame", "Podium emas dan 20 penulis teratas", "gold"],
+    ["radarp", "Radar Penulis Kembar", "5 pengarang paling mirip", "teal"],
+    ["duelp", "Duel Penulis", "8 pengarang sampai juara", "coral"],
+    ["authors", "Koleksi Penulis", "Semua karya satu pengarang", "gold"],
+    ["timeline", "Garis Waktu Penulis", "Karya dari tahun awal ke terbaru", "teal"],
+    ["gachap", "Gacha Kartu Pengarang", "Tarik kartu penulis Legenda, Populer, Permata", "coral"],
+    ["wheelp", "Roda Acak Penulis", "Putar roda, buka profil dan 3 novel", "gold"],
+  ];
+  function zonaSwitchHtml() {
+    return `<div class="chips zona-switch">${ZONA_MODES.map((m) => `<button class="chip ${ui.arcade === m[0] ? "on" : ""}" data-zona-mode="${m[0]}" type="button">${m[1]}</button>`).join("")}</div>`;
+  }
+  function bindZonaNav() {
+    if ($("zonaBack")) {
+      $("zonaBack").onclick = () => {
+        stopVisual();
+        ui.arcade = "zona";
+        renderArcade();
+      };
+    }
+    document.querySelectorAll("#view-arcade [data-zona-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        stopVisual();
+        ui.arcade = btn.dataset.zonaMode;
+        go("arcade");
+      };
+    });
+  }
+  let TIME_A = { q: "", name: "" };
+  function renderAuthorTimeline(root, back) {
+    const map = authorMap();
+    const q = TIME_A.q.trim().toLowerCase();
+    const hits = q ? [...map.keys()].filter((n) => n.toLowerCase().includes(q)).slice(0, 6) : [];
+    const top = authorRows().sort((a, b) => b.n - a.n).slice(0, 6);
+    const list = TIME_A.name && map.has(TIME_A.name)
+      ? map.get(TIME_A.name).slice().sort((a, b) => a.year - b.year || a.days - b.days)
+      : [];
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Garis Waktu Karya Penulis", "Dari tahun paling awal ke yang terbaru")}
+      <input class="search" id="timeAuthorQ" placeholder="Cari penulis" value="${esc(TIME_A.q)}">
+      <div class="chips">${top.map((r) => `<button class="chip ${TIME_A.name === r.name ? "on" : ""}" data-time-author="${esc(r.name)}" type="button">${esc(r.name)}</button>`).join("")}</div>
+      <div class="orbit-hits">${hits.map((n) => `<button class="chip" data-time-author="${esc(n)}" type="button">${esc(n)}</button>`).join("")}</div>
+    </div>
+    ${
+      list.length
+        ? `<div class="timeline">${list
+            .map(
+              (b) => `<button class="time-item" data-open="${b.id}" type="button">
+                <b>${b.year}</b>
+                <span>${esc(b.title)}</span>
+                <i>♥ ${fmtLikes(b.likes)}</i>
+              </button>`
+            )
+            .join("")}</div>`
+        : `<p class="muted">Pilih penulis untuk melihat garis waktu karyanya.</p>`
+    }`;
+    bindArcadeBack();
+    $("timeAuthorQ").oninput = (e) => {
+      TIME_A.q = e.target.value;
+      renderArcade();
+      $("timeAuthorQ").focus();
+      $("timeAuthorQ").setSelectionRange(TIME_A.q.length, TIME_A.q.length);
+    };
+    root.querySelectorAll("[data-time-author]").forEach((btn) => {
+      btn.onclick = () => {
+        TIME_A.name = btn.dataset.timeAuthor;
+        TIME_A.q = "";
+        renderArcade();
+      };
+    });
+  }
+
+  function authorTier(likes) {
+    if (likes >= 80000) return ["gold", "Legenda Emas"];
+    if (likes >= 20000) return ["coral", "Populer Koral"];
+    return ["teal", "Permata Toska"];
+  }
+  let AUTHOR_GACHA = null;
+  function renderAuthorGacha(root, back) {
+    const card = AUTHOR_GACHA;
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Gacha Kartu Pengarang", "Tarik satu kartu penulis dari katalog")}
+      <button class="btn gold wide" id="authorPull" type="button">Tarik Kartu Pengarang</button>
+      ${
+        card
+          ? `<article class="author-card tier-${card.tier[0]}">
+              <span class="prize-tier">${card.tier[1]}</span>
+              <h3>${esc(card.name)}</h3>
+              <p class="muted">${card.n} karya · ${card.likes.toLocaleString("id-ID")} suka</p>
+              <div class="tags">${card.genres.map((g) => `<span class="tag lead">${esc(g)}</span>`).join("")}</div>
+              ${card.works.map((b) => `<button class="author-work" data-open="${b.id}" type="button">${esc(b.title)}</button>`).join("")}
+            </article>`
+          : `<p class="muted">Kartu menampilkan karya, suka, genre khas, dan 3 novel teratas.</p>`
+      }
+    </div>`;
+    bindArcadeBack();
+    $("authorPull").onclick = () => {
+      const rows = authorRows();
+      const row = pick(rows);
+      AUTHOR_GACHA = {
+        name: row.name,
+        n: row.n,
+        likes: row.likes,
+        tier: authorTier(row.likes),
+        genres: signatureGenres(row.name),
+        works: topWorks(row.name, 3),
+      };
+      addXp(8, "Gacha pengarang");
+      renderArcade();
+    };
+  }
+
+  let AUTHOR_WHEEL = { angle: 0, spinning: false, name: "" };
+  let AUTHOR_WHEEL_RAF = 0;
+  function prolificAuthors() {
+    return authorRows()
+      .filter((r) => r.n >= 3)
+      .sort((a, b) => b.likes - a.likes)
+      .slice(0, 12)
+      .map((r) => r.name);
+  }
+  function drawAuthorWheel(angle) {
+    const c = $("authorWheel");
+    if (!c) return;
+    const names = prolificAuthors();
+    const ctx = c.getContext("2d");
+    const cx = 140;
+    const cy = 140;
+    const r = 128;
+    ctx.clearRect(0, 0, 280, 280);
+    const colors = ["#f43f5e", "#f59e0b", "#14b8a6"];
+    names.forEach((name, i) => {
+      const a0 = angle + (i * Math.PI * 2) / names.length;
+      const a1 = angle + ((i + 1) * Math.PI * 2) / names.length;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, a0, a1);
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.fill();
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((a0 + a1) / 2);
+      ctx.fillStyle = i % 3 === 1 ? "#92400e" : "#fff";
+      ctx.font = "bold 9px sans-serif";
+      ctx.fillText(name.slice(0, 14), 42, 3);
+      ctx.restore();
+    });
+    ctx.fillStyle = "#1c2430";
+    ctx.beginPath();
+    ctx.moveTo(140, 8);
+    ctx.lineTo(132, 24);
+    ctx.lineTo(148, 24);
+    ctx.fill();
+  }
+  function renderAuthorWheel(root, back) {
+    const name = AUTHOR_WHEEL.name;
+    root.innerHTML = `${back}<div class="panel game-panel">${visualBanner("Roda Acak Penulis", "Putar untuk membuka profil dan 3 novel")}
+      <div class="wheel-wrap"><canvas id="authorWheel" width="280" height="280"></canvas></div>
+      <button class="btn gold wide" id="authorSpin" type="button">Putar Roda Penulis</button>
+      ${
+        name
+          ? `<div class="panel"><h3>${esc(name)}</h3><p class="muted">${(authorMap().get(name) || []).length} karya</p>
+              ${topWorks(name, 3).map((b) => cardHtml(b)).join("")}</div>`
+          : ""
+      }
+    </div>`;
+    bindArcadeBack();
+    drawAuthorWheel(AUTHOR_WHEEL.angle);
+    $("authorSpin").onclick = () => {
+      if (AUTHOR_WHEEL.spinning) return;
+      AUTHOR_WHEEL.spinning = true;
+      const names = prolificAuthors();
+      const extra = Math.PI * 6 + Math.random() * Math.PI * 2;
+      const start = AUTHOR_WHEEL.angle;
+      const t0 = performance.now();
+      const frame = (now) => {
+        if (ui.arcade !== "wheelp") {
+          AUTHOR_WHEEL.spinning = false;
+          AUTHOR_WHEEL_RAF = 0;
+          return;
+        }
+        const t = Math.min(1, (now - t0) / 1600);
+        const ease = 1 - Math.pow(1 - t, 3);
+        AUTHOR_WHEEL.angle = start + extra * ease;
+        drawAuthorWheel(AUTHOR_WHEEL.angle);
+        if (t < 1) AUTHOR_WHEEL_RAF = requestAnimationFrame(frame);
+        else {
+          AUTHOR_WHEEL.spinning = false;
+          AUTHOR_WHEEL_RAF = 0;
+          const norm = ((-AUTHOR_WHEEL.angle - Math.PI / 2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          const idx = Math.floor((norm / (Math.PI * 2)) * names.length) % names.length;
+          AUTHOR_WHEEL.name = names[idx];
+          addXp(8, "Roda penulis");
+          renderArcade();
+        }
+      };
+      AUTHOR_WHEEL_RAF = requestAnimationFrame(frame);
+      onVisualStop(() => {
+        cancelAnimationFrame(AUTHOR_WHEEL_RAF);
+        AUTHOR_WHEEL_RAF = 0;
+        AUTHOR_WHEEL.spinning = false;
+      });
+    };
+  }
+
+  function renderZona(root, back) {
+    root.innerHTML = `${back}<div class="zona-hero"><span>★</span><div><h2>Zona Penulis</h2><p>Pengarang 52shuku</p></div></div>
+      ${zonaSwitchHtml()}
+      <div class="zona-grid">${ZONA_MODES.map((m) => `<button class="zona-card ${m[3]}" data-zona-mode="${m[0]}" type="button"><b>${m[1]}</b><small>${m[2]}</small></button>`).join("")}</div>`;
+    bindArcadeBack();
+    bindZonaNav();
+  }
+
   function renderArcade() {
     const root = $("view-arcade");
     if (!DATA) {
@@ -3488,12 +4394,17 @@
         ["path", "visual", "Peta Pilih Jalan", "4 langkah menuju 3 novel cocok", "gold"],
         ["memory", "visual", "Cocokkan Kartu Memori", "3×4 kartu, 6 pasang novel dan trope", "coral"],
         ["plinko", "visual", "Papan Plinko Novel", "Jatuhkan koin ke 5 slot hadiah", "teal"],
-        ["fish", "visual", "Mancing Novel", "Lempar kail, tunggu, lalu tarik", "gold"],
+        ["pinata", "visual", "Pecahkan Piñata Buku", "Ketuk 5 kali, 5 novel jatuh", "gold"],
         ["balloon", "visual", "Pecahkan Balon Trope", "Ketuk balon untuk novel kejutan", "coral"],
         ["catch", "visual", "Tangkap Buku Jatuh", "Refleks 20 detik dengan keranjang baca", "teal"],
         ["gasha", "visual", "Mesin Gashapon Putar Kenop", "Putar kenop, kapsul terbuka", "gold"],
         ["cookie", "visual", "Kue Keberuntungan", "Ketuk 3 kali, kue terbuka, novel muncul", "gold"],
-        ["stack", "visual", "Susun Menara Buku", "Tumpuk buku yang bergeser, kejar rekor", "coral"],
+        ["stack", "visual", "Susun Menara Buku", "Tumpuk pelan, novel langsung muncul", "coral"],
+        ["whack", "visual", "Pukul Buku Muncul", "Pukul buku di kisi 3×3 selama 20 detik", "teal"],
+        ["race", "visual", "Balap 4 Genre", "Pilih genre, tonton balapan, dapat 3 novel", "coral"],
+        ["pinball", "visual", "Pinball Mini Novel", "Tembak bola, pantul bumper, buka hadiah", "gold"],
+        ["safe", "visual", "Buka Brankas Emas", "Tebak 1–50 dengan petunjuk tinggi rendah", "gold"],
+        ["soup", "visual", "Dapur Ramuan Cerita", "Pilih 3 rasa, aduk, sajikan 3 novel", "teal"],
         ["swipe", "temukan", "Swipe Buku", "Geser kartu ala Tinder: simpan atau lewati", "teal"],
         ["wheel", "temukan", "Roda Putar Tema", "12 tema, langsung dapat daftar novel", "gold"],
         ["alchemy", "temukan", "Racik Novel", "Campur 2–3 trope", "teal"],
@@ -3502,7 +4413,6 @@
         ["tarot", "temukan", "Ramalan Tarot Buku", "3 kartu: masa lalu, hari ini, takdir", "gold"],
         ["time", "temukan", "Mesin Waktu Tahun Rilis", "Top 10 novel terpopuler per tahun", "coral"],
         ["chain", "temukan", "Rantai Trope", "Sambung novel yang berbagi tag", "teal"],
-        ["authors", "koleksi", "Koleksi Penulis", "Jelajah pengarang dan karyanya", "gold"],
         ["vs", "kuis", "Pilih Mana?", "Turnamen 16 novel sampai juara", "coral"],
         ["guess", "kuis", "Tebak Genre", "Cuplikan sinopsis, 4 pilihan", "gold"],
         ["quiz", "kuis", "Tes Kepribadian Pembaca", "7 soal, arketipe, 5 novel cocok", "coral"],
@@ -3526,9 +4436,15 @@
       ];
       const shown = modes.filter((m) => ui.arcadeCat === "semua" || m[1] === ui.arcadeCat);
       const showOrbitLaunch = ui.arcadeCat === "semua" || ui.arcadeCat === "temukan";
+      const showZonaLaunch = ui.arcadeCat === "semua" || ui.arcadeCat === "koleksi";
       root.innerHTML = `<div class="chips arcade-cats">${cats
         .map((c) => `<button class="chip ${ui.arcadeCat === c[0] ? "on" : ""}" data-arcade-cat="${c[0]}" type="button">${c[1]}</button>`)
         .join("")}</div>
+        ${
+          showZonaLaunch
+            ? `<button class="zona-launch" data-zona type="button"><span>★</span><b>Zona Penulis<small>Pengarang 52shuku · 7 mode khusus</small></b></button>`
+            : ""
+        }
         ${
           showOrbitLaunch
             ? `<button class="orbit-launch" data-arcade="orbit" type="button"><span>◎</span><b>Orbit Kemiripan Novel<small>Radar Semesta 52shuku · lompat ke 6 novel paling mirip</small></b></button>`
@@ -3554,6 +4470,8 @@
       return;
     }
     const back = `<button class="mini" id="arcadeBack" type="button">Kembali ke Arcade</button>`;
+    const authorBack = `${zonaSwitchHtml()}<button class="mini" id="zonaBack" type="button">Kembali ke Zona Penulis</button>`;
+    if (ui.arcade === "zona") return renderZona(root, back);
     if (ui.arcade === "swipe") return renderSwipe(root, back);
     if (ui.arcade === "vs") return renderVs(root, back);
     if (ui.arcade === "wheel") return renderWheel(root, back);
@@ -3572,7 +4490,13 @@
     if (ui.arcade === "thick") return renderThick(root, back);
     if (ui.arcade === "duel") return renderDuel(root, back);
     if (ui.arcade === "chain") return renderChain(root, back);
-    if (ui.arcade === "authors") return renderAuthors(root, back);
+    if (ui.arcade === "authors") return renderAuthors(root, authorBack);
+    if (ui.arcade === "radarp") return renderAuthorRadar(root, authorBack);
+    if (ui.arcade === "duelp") return renderAuthorDuel(root, authorBack);
+    if (ui.arcade === "hof") return renderHall(root, authorBack);
+    if (ui.arcade === "timeline") return renderAuthorTimeline(root, authorBack);
+    if (ui.arcade === "gachap") return renderAuthorGacha(root, authorBack);
+    if (ui.arcade === "wheelp") return renderAuthorWheel(root, authorBack);
     if (ui.arcade === "kolase") return renderKolase(root, back);
     if (ui.arcade === "thread") return renderThread(root, back);
     if (ui.arcade === "wrapped") return renderWrapped(root, back);
@@ -3583,12 +4507,17 @@
     if (ui.arcade === "path") return renderPath(root, back);
     if (ui.arcade === "memory") return renderMemory(root, back);
     if (ui.arcade === "plinko") return renderPlinko(root, back);
-    if (ui.arcade === "fish") return renderFish(root, back);
+    if (ui.arcade === "pinata") return renderPinata(root, back);
     if (ui.arcade === "balloon") return renderBalloon(root, back);
     if (ui.arcade === "catch") return renderCatch(root, back);
     if (ui.arcade === "gasha") return renderGasha(root, back);
     if (ui.arcade === "cookie") return renderCookie(root, back);
     if (ui.arcade === "stack") return renderStack(root, back);
+    if (ui.arcade === "whack") return renderWhack(root, back);
+    if (ui.arcade === "race") return renderRace(root, back);
+    if (ui.arcade === "pinball") return renderPinball(root, back);
+    if (ui.arcade === "safe") return renderSafe(root, back);
+    if (ui.arcade === "soup") return renderSoup(root, back);
   }
 
   let VS = null;
@@ -3604,6 +4533,7 @@
         <select id="vsTheme"><option value="">Semua tema</option>${DATA.genres.slice(0, 20).map((g) => `<option value="${esc(g.toLowerCase())}">${esc(g)}</option>`).join("")}</select>
         <button class="btn coral wide mt8" id="vsStart" type="button">Mulai 16 novel</button></div>`;
       $("arcadeBack").onclick = () => {
+        stopVisual();
         ui.arcade = "";
         renderArcade();
       };
@@ -3621,6 +4551,7 @@
       root.innerHTML = `${back}<div class="panel center"><h2>Juara</h2>${cardHtml(b)}
         <button class="btn gold wide" id="vsAgain" type="button">Main lagi</button></div>`;
       $("arcadeBack").onclick = () => {
+        stopVisual();
         ui.arcade = "";
         VS = null;
         renderArcade();
@@ -3641,6 +4572,7 @@
         <button class="btn sky" id="pickB" type="button">Pilih kanan</button>
       </div>`;
     $("arcadeBack").onclick = () => {
+      stopVisual();
       ui.arcade = "";
       renderArcade();
     };
@@ -3670,6 +4602,7 @@
       <button class="btn sky wide mt8" id="spinBtn" type="button">Putar</button>
       <div id="wheelOut" class="mt8"></div></div>`;
     $("arcadeBack").onclick = () => {
+      stopVisual();
       ui.arcade = "";
       renderArcade();
     };
@@ -3706,6 +4639,7 @@
     ctx.lineTo(148, 24);
     ctx.fill();
   }
+  let WHEEL_RAF = 0;
   function spinWheel() {
     if (ui.wheelSpinning) return;
     ui.wheelSpinning = true;
@@ -3713,21 +4647,34 @@
     const start = ui.wheelAngle;
     const t0 = performance.now();
     const dur = 1800;
-    (function frame(now) {
+    const frame = (now) => {
+      if (ui.arcade !== "wheel") {
+        ui.wheelSpinning = false;
+        WHEEL_RAF = 0;
+        return;
+      }
       const t = Math.min(1, (now - t0) / dur);
       const ease = 1 - Math.pow(1 - t, 3);
       ui.wheelAngle = start + extra * ease;
       drawWheel(ui.wheelAngle);
-      if (t < 1) requestAnimationFrame(frame);
+      if (t < 1) WHEEL_RAF = requestAnimationFrame(frame);
       else {
         ui.wheelSpinning = false;
+        WHEEL_RAF = 0;
         const norm = ((-ui.wheelAngle - Math.PI / 2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
         const idx = Math.floor((norm / (Math.PI * 2)) * 12) % 12;
         showWheel(idx);
       }
-    })(t0);
+    };
+    WHEEL_RAF = requestAnimationFrame(frame);
+    onVisualStop(() => {
+      cancelAnimationFrame(WHEEL_RAF);
+      WHEEL_RAF = 0;
+      ui.wheelSpinning = false;
+    });
   }
   function showWheel(idx) {
+    if (!$("wheelOut")) return;
     const [name, keys] = WHEEL[idx];
     const list = BOOKS.filter((b) => matchKeys(b, keys)).slice(0, 8);
     unlock("roda");
@@ -3758,6 +4705,7 @@
       <button class="btn violet wide mt8" id="brewBtn" type="button">Racik!</button>
       <div id="brewOut" class="mt8"></div></div>`;
     $("arcadeBack").onclick = () => {
+      stopVisual();
       ui.arcade = "";
       renderArcade();
     };
@@ -3810,6 +4758,7 @@
         </div>`;
       }).join("")}</div>`;
     $("arcadeBack").onclick = () => {
+      stopVisual();
       ui.arcade = "";
       renderArcade();
     };
@@ -3844,6 +4793,7 @@
     if (!ui.guess) {
       root.innerHTML = `${back}<div class="panel"><h2>Tebak Genre</h2><p class="muted">Menyiapkan cuplikan…</p></div>`;
       $("arcadeBack").onclick = () => {
+        stopVisual();
         ui.arcade = "";
         renderArcade();
       };
@@ -3856,6 +4806,7 @@
       <div class="stack">${g.opts.map((o) => `<button class="btn ghost" data-guess="${esc(o)}" type="button">${esc(o)}</button>`).join("")}</div>
       <div id="guessOut" class="mt8"></div></div>`;
     $("arcadeBack").onclick = () => {
+      stopVisual();
       ui.arcade = "";
       renderArcade();
     };
@@ -3873,6 +4824,7 @@
   }
   async function answerGuess(val) {
     const g = ui.guess;
+    if (!g) return;
     const ok = val === g.answer;
     bumpQuest("guess1");
     if (ok) {
@@ -3895,6 +4847,7 @@
       <button class="btn gold wide" id="openChest" type="button">Buka Peti</button>
       <div id="gemOut" class="mt8"></div></div>`;
     $("arcadeBack").onclick = () => {
+      stopVisual();
       ui.arcade = "";
       renderArcade();
     };
@@ -3927,6 +4880,7 @@
       <div id="fortuneBook">${b ? cardHtml(b) : ""}</div>
       <button class="btn coral wide mt8" id="crackMore" type="button">Pecah kapsul lagi</button></div>`;
     $("arcadeBack").onclick = () => {
+      stopVisual();
       ui.arcade = "";
       renderArcade();
     };
@@ -4046,6 +5000,13 @@
       go(goBtn.dataset.go);
       return;
     }
+    const zonaBtn = e.target.closest("[data-zona]");
+    if (zonaBtn) {
+      stopVisual();
+      ui.arcade = "zona";
+      go("arcade");
+      return;
+    }
     const arc = e.target.closest("[data-arcade]");
     if (arc) {
       stopVisual();
@@ -4072,6 +5033,11 @@
     const claim = e.target.closest("[data-claim]");
     if (claim) {
       claimQuest(claim.dataset.claim);
+      return;
+    }
+    const openBtn = e.target.closest("button[data-open]");
+    if (openBtn) {
+      openNovel(Number(openBtn.dataset.open));
       return;
     }
     const open = e.target.closest("[data-open]");

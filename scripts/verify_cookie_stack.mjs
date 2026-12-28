@@ -60,6 +60,20 @@ await page.locator("#cookieAgain").click();
 await page.waitForSelector("#cookieTapBtn");
 await page.locator("#arcadeBack").click();
 
+await page.locator('#view-arcade [data-arcade="pinata"]').click();
+await page.waitForSelector("#pinataTap");
+await page.screenshot({ path: `${OUT}/pinata_ponsel.png` });
+const ovPinata = await overflow();
+for (let i = 0; i < 5; i++) await page.locator("#pinataBtn").click();
+await page.waitForSelector("#pinataAgain");
+const pinataCards = await page.locator("#view-arcade .prize-card").count();
+await page.locator("#view-arcade .prize-card [data-open]").first().click();
+await page.waitForSelector("#copyLink");
+await page.locator("#closeSheet").click();
+await page.locator("#pinataAgain").click();
+await page.waitForSelector("#pinataBtn");
+await page.locator("#arcadeBack").click();
+
 await page.locator('#view-arcade [data-arcade="stack"]').click();
 await page.waitForSelector("#stackDrop");
 await page.locator("#stackDrop").click();
@@ -70,6 +84,7 @@ const ovStack = await overflow();
 await page.locator("#stackDrop").click();
 await page.waitForTimeout(200);
 const heightText = await page.locator("#stackHud").innerText();
+const earlyHaul = await page.locator("#stackHaul .prize-card").count();
 let stackDone = false;
 for (let i = 0; i < 30; i++) {
   const label = await page.locator("#stackDrop").innerText();
@@ -93,12 +108,15 @@ console.log({
   visualCount,
   cookieTitle,
   slip,
+  pinataCards,
   heightText,
+  earlyHaul,
   stackDone,
   haulCards,
   best,
   ovArcade,
   ovCookie,
+  ovPinata,
   ovStack,
   ovDone,
   errors,
@@ -109,11 +127,13 @@ console.log({
 const problems = [];
 if (robots !== "noindex, nofollow") problems.push("robots meta");
 if (!robotsTxt.includes("Disallow: /")) problems.push("robots.txt");
-if (visualCount !== 12) problems.push("visual modes");
+if (visualCount !== 17) problems.push("visual modes");
 if (!cookieTitle) problems.push("cookie novel");
 if (!slip) problems.push("fortune slip");
+if (pinataCards !== 5) problems.push("pinata cards");
 if (!stackDone || haulCards < 1 || best < 1) problems.push("stack round");
-for (const ov of [ovArcade, ovCookie, ovStack, ovDone]) {
+if (earlyHaul < 1) problems.push("stack haul not immediate");
+for (const ov of [ovArcade, ovCookie, ovPinata, ovStack, ovDone]) {
   if (ov.doc > 390 || ov.body > 390) problems.push("overflow");
 }
 if (errors.length || consoles.length || failed.length) problems.push("runtime errors");
