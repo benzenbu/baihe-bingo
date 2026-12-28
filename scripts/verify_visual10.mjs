@@ -108,15 +108,12 @@ await page.waitForSelector("#plinkoPrize .prize-card", { timeout: 8000 });
 const plinkoTitle = await page.locator("#plinkoPrize .prize-card h3").innerText();
 await page.locator("#arcadeBack").click();
 
-await page.locator('#view-arcade [data-arcade="fish"]').click();
-await page.waitForSelector("#fishCast");
-await page.screenshot({ path: `${OUT}/mancing_ponsel.png` });
-await mark("fish");
-await page.locator("#fishCast").click();
-await page.waitForSelector("#fishPull", { timeout: 5000 });
-await page.locator("#fishPull").click();
-await page.waitForSelector("#fishPrize .prize-card");
-const fishTitle = await page.locator("#fishPrize .prize-card h3").innerText();
+await page.locator('#view-arcade [data-arcade="pinata"]').click();
+await page.waitForSelector("#pinataTap");
+await mark("pinata");
+for (let i = 0; i < 5; i++) await page.locator("#pinataBtn").click();
+await page.waitForSelector("#pinataAgain");
+const pinataCards = await page.locator("#view-arcade .prize-card").count();
 await page.locator("#arcadeBack").click();
 
 await page.locator('#view-arcade [data-arcade="balloon"]').click();
@@ -154,7 +151,7 @@ const result = {
   pathHits,
   memCards,
   plinkoTitle,
-  fishTitle,
+  pinataCards,
   balloonTitle,
   gashaTitle,
   overs,
@@ -168,14 +165,14 @@ const problems = [];
 if (robots !== "noindex, nofollow") problems.push("robots meta");
 if (!robotsTxt.includes("Disallow: /")) problems.push("robots.txt");
 if (cats !== 5) problems.push("category pills");
-if (visualCount !== 10) problems.push("visual modes");
+if (visualCount !== 17) problems.push("visual modes");
 if (!clawTitle) problems.push("claw");
 if (!scratchTitle) problems.push("scratch");
 if (slotHits < 1) problems.push("slot empty");
 if (pathHits !== 3) problems.push("path hits");
 if (memCards !== 12) problems.push("memory grid");
 if (!plinkoTitle) problems.push("plinko");
-if (!fishTitle) problems.push("fish");
+if (pinataCards !== 5) problems.push("pinata");
 if (!balloonTitle) problems.push("balloon");
 if (!gashaTitle) problems.push("gasha");
 for (const ov of overs) {
