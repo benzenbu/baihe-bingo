@@ -508,7 +508,7 @@
     return SYN[id] || "";
   }
 
-  const ACCENTS = ["coral", "amber", "teal", "violet", "sky", "rose"];
+  const ACCENTS = ["teal", "coral", "amber"];
   function accentOf(b) {
     const key = String(b.genre || b.title || "");
     let h = 0;
@@ -539,7 +539,7 @@
   }
   function tagPills(b) {
     return displayTags(b)
-      .map((t, i) => `<span class="tag t${i % 6}">${esc(t)}</span>`)
+      .map((t, i) => `<span class="tag ${i === 0 ? "lead" : ""}">${esc(t)}</span>`)
       .join("");
   }
   function cardHtml(b, extra = "") {
@@ -927,7 +927,7 @@
     const bits = Array.from({ length: 80 }, () => ({
       x: Math.random() * canvas.width,
       y: -20,
-      c: ["#ff5c7c", "#ffb800", "#00bfa5", "#38bdf8", "#8b5cf6"][Math.floor(Math.random() * 5)],
+      c: ["#f43f5e", "#f59e0b", "#14b8a6", "#14b8a6", "#f43f5e"][Math.floor(Math.random() * 5)],
       v: 2 + Math.random() * 4,
       s: 4 + Math.random() * 5,
     }));
@@ -952,15 +952,35 @@
       return;
     }
     const board = currentBoard();
+    let doneCount = 0;
+    for (let i = 0; i < 25; i++) if (S.bingo[bingoKey(ui.bingoBoard, i)]) doneCount++;
+    let lineCount = 0;
+    for (let i = 0; i < 12; i++) if (S.bingoLines[ui.bingoBoard + ":L" + i]) lineCount++;
+    const themeClass = {
+      xianxia: "th-teal",
+      showbiz: "th-coral",
+      reborn: "th-coral",
+      kampus: "th-gold",
+      istana: "th-gold",
+      acak: "th-mint",
+    };
     root.innerHTML = `
-      <div class="panel">
-        <h2>Papan Bingo Novel</h2>
-        <p class="muted">Ketuk sel, pilih novel yang cocok, lalu centang selesai.</p>
+      <div class="panel game-panel bingo-panel">
+        <div class="game-banner bingo-banner">
+          <span class="banner-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h6v6h-6v-6z"/></svg>
+          </span>
+          <div>
+            <h2>Papan Bingo Novel</h2>
+            <p>Ketuk sel, pilih novel, lalu centang selesai.</p>
+          </div>
+          <span class="banner-chip">${doneCount}/25 selesai · ${lineCount} garis</span>
+        </div>
         <div class="board-pick mt8">
           ${Object.entries(BINGO_BOARDS)
-            .map(([k, v]) => `<button class="${ui.bingoBoard === k ? "on" : ""}" data-board="${k}" type="button">${esc(v.name)}</button>`)
+            .map(([k, v]) => `<button class="${themeClass[k]} ${ui.bingoBoard === k ? "on" : ""}" data-board="${k}" type="button">${esc(v.name)}</button>`)
             .join("")}
-          <button class="${ui.bingoBoard === "acak" ? "on" : ""}" data-board="acak" type="button">Papan Acak 5×5</button>
+          <button class="th-mint ${ui.bingoBoard === "acak" ? "on" : ""}" data-board="acak" type="button">Papan Acak 5×5</button>
         </div>
         ${ui.bingoBoard === "acak" ? `<button class="btn ghost wide mt8" id="reshuffle" type="button">Acak ulang papan</button>` : ""}
       </div>
@@ -1033,7 +1053,7 @@
       const y = oy + r * (size + 12);
       const done = !!S.bingo[bingoKey(ui.bingoBoard, i)];
       ctx.fillStyle = done ? "#d8f8f2" : "#ffffff";
-      ctx.strokeStyle = done ? "#00bfa5" : "#cfe0f2";
+      ctx.strokeStyle = done ? "#14b8a6" : "#cfe0f2";
       ctx.lineWidth = 6;
       roundRect(ctx, x, y, size, size, 18);
       ctx.fill();
@@ -1120,8 +1140,17 @@
     }
     const pool = gachaPool();
     root.innerHTML = `
-      <div class="panel">
-        <h2>Gacha Kartu Novel</h2>
+      <div class="panel game-panel gacha-panel">
+        <div class="game-banner gacha-banner">
+          <span class="banner-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.8 14.4 8l5.6.5-4.2 3.7 1.3 5.5L12 14.8 6.9 17.7l1.3-5.5L4 8.5 9.6 8 12 2.8z"/></svg>
+          </span>
+          <div>
+            <h2>Gacha Kartu Novel</h2>
+            <p>Tarik kartu dari katalog 52shuku.</p>
+          </div>
+          <span class="banner-chip">${pool.length.toLocaleString("id-ID")} novel</span>
+        </div>
         <div class="row2">
           <select id="gShelf"><option value="">Semua rak</option>${DATA.shelves.map((s, i) => `<option value="${i}" ${String(ui.gachaShelf) === String(i) ? "selected" : ""}>${esc(s[0])}</option>`).join("")}</select>
           <select id="gPages">
@@ -1130,13 +1159,21 @@
           </select>
         </div>
         <input class="exclude mt8" id="gEx" placeholder="Tanpa tag/kata" value="${esc(ui.gachaExclude)}">
-        <label class="quest-item mt8"><span>Mode Blind Date</span><input id="blind" type="checkbox" ${ui.blind ? "checked" : ""}></label>
-        <p class="muted">${pool.length.toLocaleString("id-ID")} novel di kolam tarikan${ui.gachaKeys ? " · tema aktif" : ""}</p>
-        ${ui.gachaKeys ? `<button class="btn ghost wide" id="clearGachaTheme" type="button">Hapus tema</button>` : ""}
-        <button class="btn violet wide" id="pullBtn" type="button">Tarik Kartu</button>
-        <button class="btn ghost wide mt8" id="albumBtn" type="button">Album Koleksi (${S.album.length})</button>
+        <label class="blind-card mt8 ${ui.blind ? "on" : ""}">
+          <span><b>Mode Blind Date</b><small>Sembunyikan judul sampai kartu dibalik</small></span>
+          <input id="blind" type="checkbox" ${ui.blind ? "checked" : ""}>
+        </label>
+        ${ui.gachaKeys ? `<button class="btn ghost wide mt8" id="clearGachaTheme" type="button">Hapus tema</button>` : ""}
+        <button class="btn violet wide pull-glow" id="pullBtn" type="button">Tarik Kartu</button>
+        <button class="btn album-btn wide mt8" id="albumBtn" type="button">Album Koleksi (${S.album.length})</button>
       </div>
-      <div class="gacha-stage" id="gachaStage"><p class="muted">Tekan Tarik Kartu.</p></div>
+      <div class="gacha-stage" id="gachaStage">
+        <div class="mystery-card" aria-hidden="true">
+          <div class="mystery-gem">◆</div>
+          <b>Kartu Misteri</b>
+          <small>Tekan Tarik Kartu</small>
+        </div>
+      </div>
     `;
     $("gShelf").onchange = (e) => {
       ui.gachaShelf = e.target.value;
@@ -1152,6 +1189,7 @@
     };
     $("blind").onchange = (e) => {
       ui.blind = e.target.checked;
+      e.target.closest(".blind-card").classList.toggle("on", ui.blind);
     };
     $("albumBtn").onclick = () => {
       ui.albumTab = true;
@@ -1420,14 +1458,14 @@
     }
     if (!ui.arcade) {
       root.innerHTML = `<div class="arcade-grid">
-        <button style="background:#00bfa5;box-shadow:0 4px 0 #009688" data-arcade="swipe" type="button">Swipe Buku<small>Geser kartu ala Tinder: simpan atau lewati</small></button>
-        <button class="c1" style="background:#ff5c7c;box-shadow:0 4px 0 #d93d5d" data-arcade="vs" type="button">Pilih Mana?<small>Turnamen 16 novel sampai juara</small></button>
-        <button style="background:#38bdf8;box-shadow:0 4px 0 #1d9ad4" data-arcade="wheel" type="button">Roda Putar Tema<small>12 tema, langsung dapat daftar novel</small></button>
-        <button style="background:#8b5cf6;box-shadow:0 4px 0 #6d3ee0" data-arcade="alchemy" type="button">Racik Novel<small>Campur 2–3 trope</small></button>
-        <button style="background:#00bfa5;box-shadow:0 4px 0 #009688" data-arcade="map" type="button">Peta Petualangan Baca<small>10 stage dari pendek ke epik</small></button>
-        <button style="background:#ffb800;color:#5a3d00;box-shadow:0 4px 0 #d49600" data-arcade="guess" type="button">Tebak Genre<small>Cuplikan sinopsis, 4 pilihan</small></button>
-        <button style="background:#ff8a3d;box-shadow:0 4px 0 #d86a22" data-arcade="gem" type="button">Peti Hidden Gem<small>Novel yang jarang dilirik</small></button>
-        <button style="background:#ff5c7c;box-shadow:0 4px 0 #d93d5d" data-arcade="fortune" type="button">Kapsul Buku Keberuntungan<small>Satu kapsul per hari, plus ekstra</small></button>
+        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="swipe" type="button">Swipe Buku<small>Geser kartu ala Tinder: simpan atau lewati</small></button>
+        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="vs" type="button">Pilih Mana?<small>Turnamen 16 novel sampai juara</small></button>
+        <button style="background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706" data-arcade="wheel" type="button">Roda Putar Tema<small>12 tema, langsung dapat daftar novel</small></button>
+        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="alchemy" type="button">Racik Novel<small>Campur 2–3 trope</small></button>
+        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="map" type="button">Peta Petualangan Baca<small>10 stage dari pendek ke epik</small></button>
+        <button style="background:#f59e0b;color:#92400e;box-shadow:0 4px 0 #d97706" data-arcade="guess" type="button">Tebak Genre<small>Cuplikan sinopsis, 4 pilihan</small></button>
+        <button style="background:#14b8a6;box-shadow:0 4px 0 #0d9488" data-arcade="gem" type="button">Peti Hidden Gem<small>Novel yang jarang dilirik</small></button>
+        <button style="background:#f43f5e;box-shadow:0 4px 0 #e11d48" data-arcade="fortune" type="button">Kapsul Buku Keberuntungan<small>Satu kapsul per hari, plus ekstra</small></button>
       </div>`;
       return;
     }
@@ -1464,7 +1502,7 @@
         renderArcade();
       };
       $("vsStart").classList.add("btn");
-      $("vsStart").style.background = "#ff5c7c";
+      $("vsStart").style.background = "#f43f5e";
       return;
     }
     if (VS.champ) {
@@ -1533,7 +1571,7 @@
     const ctx = c.getContext("2d");
     const cx = 140, cy = 140, r = 128;
     ctx.clearRect(0, 0, 280, 280);
-    const colors = ["#ff5c7c", "#ffb800", "#00bfa5", "#38bdf8", "#8b5cf6", "#ff8a3d"];
+    const colors = ["#f43f5e", "#f59e0b", "#14b8a6", "#14b8a6", "#f43f5e", "#f59e0b"];
     WHEEL.forEach((w, i) => {
       const a0 = angle + (i * Math.PI * 2) / 12;
       const a1 = angle + ((i + 1) * Math.PI * 2) / 12;
@@ -1808,15 +1846,26 @@
     const want = S.want.map((id) => book(id)).filter(Boolean);
     const read = S.read.map((id) => book(id)).filter(Boolean);
     root.innerHTML = `
-      <div class="panel">
-        <h2>Kartu Pembaca</h2>
-        <p><b>Lv. ${info.lv} ${esc(info.name)}</b> · ${S.xp} XP</p>
-        <p class="muted">${S.read.length} sudah dibaca · ${S.want.length} ingin dibaca · ${S.album.length} kartu</p>
-        <button class="btn gold wide mt8" id="dlProfil" type="button">Unduh Kartu Profil (PNG)</button>
+      <div class="profile-banner">
+        <div class="profile-top">
+          <span class="rank-emblem" aria-hidden="true">Lv.${info.lv}</span>
+          <div>
+            <h2>Kartu Pembaca</h2>
+            <p>${esc(info.name)} · ${S.xp} XP</p>
+          </div>
+        </div>
+        <div class="xp profile-xp" aria-hidden="true"><i style="width:${info.pct}%"></i></div>
+        <div class="profile-stats">
+          <div class="pstat coral"><b>${S.want.length}</b><span>Ingin Dibaca</span></div>
+          <div class="pstat mint"><b>${S.read.length}</b><span>Sudah Dibaca</span></div>
+          <div class="pstat coral"><b>${S.album.length}</b><span>Kartu Gacha</span></div>
+          <div class="pstat gold"><b>${S.badges.length}</b><span>Lencana</span></div>
+        </div>
+        <button class="btn gold wide profile-dl" id="dlProfil" type="button">Unduh Kartu Profil (PNG)</button>
       </div>
       ${questHtml()}
       <div class="panel"><h2>Lencana</h2>
-        <div class="tags">${BADGES.map((b) => `<span class="tag" style="${S.badges.includes(b[0]) ? "" : "opacity:.4"}">${esc(b[1])}</span>`).join("")}</div>
+        <div class="tags badge-show">${BADGES.map((b) => `<span class="tag ${S.badges.includes(b[0]) ? "got" : "lock"}">${esc(b[1])}</span>`).join("")}</div>
       </div>
       <div class="panel"><h2>Ingin Dibaca</h2>${want.slice(0, 12).map((b) => cardHtml(b)).join("") || `<p class="muted">Rak masih kosong.</p>`}</div>
       <div class="panel"><h2>Sudah Dibaca</h2>${read.slice(0, 12).map((b) => cardHtml(b)).join("") || `<p class="muted">Belum ada yang ditandai.</p>`}</div>
@@ -1831,7 +1880,7 @@
     const ctx = c.getContext("2d");
     ctx.fillStyle = "#f8fbff";
     ctx.fillRect(0, 0, 900, 1200);
-    ctx.fillStyle = "#ff5c7c";
+    ctx.fillStyle = "#f43f5e";
     ctx.fillRect(0, 0, 900, 180);
     ctx.fillStyle = "#fff";
     ctx.font = "bold 48px sans-serif";
