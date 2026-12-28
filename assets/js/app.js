@@ -233,6 +233,7 @@
     shelf: "",
     sort: "populer",
     shown: PAGE,
+    filterOpen: false,
     bingoBoard: "xianxia",
     bingoRand: null,
     gachaShelf: "",
@@ -381,7 +382,7 @@
     $("lvLabel").textContent = `Lv.${info.lv} ${info.name.replace("Pembaca ", "")}`;
     $("xpLabel").textContent = `${S.xp} XP`;
     $("xpBar").style.width = info.pct + "%";
-    $("badgeBtn").textContent = String(S.badges.length);
+    $("badgeNum").textContent = String(S.badges.length);
   }
 
   function book(id) {
@@ -507,18 +508,60 @@
     return SYN[id] || "";
   }
 
+  const ACCENTS = ["coral", "amber", "teal", "violet", "sky", "rose"];
+  function accentOf(b) {
+    const key = String(b.genre || b.title || "");
+    let h = 0;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    return ACCENTS[h % ACCENTS.length];
+  }
+  function fmtLikes(n) {
+    n = Number(n) || 0;
+    if (n >= 1000000) return (Math.floor(n / 100000) / 10).toFixed(1).replace(".", ",").replace(",0", "") + "jt";
+    if (n >= 1000) return (Math.floor(n / 100) / 10).toFixed(1).replace(".", ",").replace(",0", "") + "rb";
+    return String(n);
+  }
+  function displayTags(b) {
+    const out = [];
+    const seen = new Set();
+    const add = (t) => {
+      const s = String(t || "").trim();
+      if (!s) return;
+      const k = s.toLowerCase();
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push(s);
+    };
+    add(b.genre);
+    (b.tags || []).forEach(add);
+    if (DATA && b.shelves) b.shelves.forEach((i) => add(DATA.shelves[i] && DATA.shelves[i][0]));
+    return out.slice(0, 8);
+  }
+  function tagPills(b) {
+    return displayTags(b)
+      .map((t, i) => `<span class="tag t${i % 6}">${esc(t)}</span>`)
+      .join("");
+  }
   function cardHtml(b, extra = "") {
     const want = S.want.includes(b.id);
     const read = S.read.includes(b.id);
-    const tags = (b.tags || []).slice(0, 3).map((t) => `<span class="tag">${esc(t)}</span>`).join("");
-    return `<article class="card" data-open="${b.id}">
+    const status = STATUS[b.status] || b.statusLabel || "";
+    return `<article class="card accent-${accentOf(b)}" data-open="${b.id}">
+      <div class="card-top">
+        <span class="genre-badge">${esc(b.genre || "Novel")}</span>
+      </div>
       <h3 class="ttl">${esc(b.title)}</h3>
-      <p class="meta">${esc(b.author)} · ${b.pages} hal · ${Number(b.likes).toLocaleString("id-ID")} suka</p>
+      <p class="meta">${esc(b.author)}</p>
+      <div class="stat-row">
+        <span class="mini-stat pages">${b.pages} hal</span>
+        <span class="mini-stat likes">♥ ${fmtLikes(b.likes)}</span>
+        ${status ? `<span class="mini-stat status">${esc(status)}</span>` : ""}
+      </div>
       <p class="teaser">${esc(teaser(b.id) || b.teaser || "")}</p>
-      <div class="tags">${tags}</div>
+      <div class="tags">${tagPills(b)}</div>
       <div class="acts">
-        <button class="mini ${want ? "on-want" : ""}" data-want="${b.id}" type="button">Ingin Dibaca</button>
-        <button class="mini ${read ? "on-read" : ""}" data-read="${b.id}" type="button">Sudah Dibaca</button>
+        <button class="mini want ${want ? "on-want" : ""}" data-want="${b.id}" type="button">♥ Ingin Dibaca</button>
+        <button class="mini read ${read ? "on-read" : ""}" data-read="${b.id}" type="button">✓ Sudah Dibaca</button>
         ${extra}
       </div>
     </article>`;
@@ -530,6 +573,8 @@
       author: h.a,
       pages: h.p,
       likes: h.l,
+      status: h.s,
+      genre: h.g,
       tags: h.tg,
       teaser: h.e,
     });
@@ -554,6 +599,54 @@
     save();
   }
 
+  function splitNumbered(text) {
+    if (!/\d{1,2}\.\s/.test(text)) return [text];
+    const bits = text.split(/(?=\s\d{1,2}\.\s)/).map((s) => s.trim()).filter(Boolean);
+    return bits.length > 1 ? bits : [text];
+  }
+  function splitSentences(text, size = 4) {
+    const sentences = text.match(/[^.!?。]+[.!?。]+(?:["”']+)?\s*|[^.!?。]+$/g) || [text];
+    const clean = sentences.map((s) => s.trim()).filter(Boolean);
+    if (clean.length <= size) return [text];
+    const out = [];
+    for (let i = 0; i < clean.length; i += size) out.push(clean.slice(i, i + size).join(" "));
+    return out;
+  }
+  function formatSynopsis(text) {
+    const src = String(text || "").replace(/\r\n/g, "\n").trim();
+    if (!src) return [];
+    const blocks = src.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+    const paras = [];
+    for (const block of blocks) {
+      for (const piece of splitNumbered(block)) {
+        if (piece.length > 400) paras.push(...splitSentences(piece, 4));
+        else paras.push(piece);
+      }
+    }
+    return paras;
+  }
+  function synopsisHtml(text) {
+    return formatSynopsis(text).map((p) => `<p>${esc(p)}</p>`).join("");
+  }
+  function sheetHead(title, orig) {
+    return `<header class="sheet-head">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head-row">
+        <div>
+          <h2>${esc(title)}</h2>
+          ${orig ? `<p class="sheet-orig">${esc(orig)}</p>` : ""}
+        </div>
+        <button class="sheet-x" id="closeSheet" type="button" aria-label="Tutup">✕</button>
+      </div>
+    </header>`;
+  }
+  function refreshSheetActions(id) {
+    const wantBtn = document.querySelector(`#sheetCard [data-want="${id}"]`);
+    const readBtn = document.querySelector(`#sheetCard [data-read="${id}"]`);
+    if (wantBtn) wantBtn.classList.toggle("on-want", S.want.includes(id));
+    if (readBtn) readBtn.classList.toggle("on-read", S.read.includes(id));
+  }
+
   async function openNovel(id, opts = {}) {
     await loadIndex();
     const b = book(id);
@@ -564,26 +657,39 @@
     save();
     const sheet = $("sheet");
     const card = $("sheetCard");
-    card.innerHTML = `<p class="muted">Memuat sinopsis…</p>`;
+    card.classList.add("novel-sheet");
+    card.innerHTML = `${sheetHead(b.title, b.zh)}<div class="sheet-body"><p class="muted">Memuat sinopsis…</p></div>`;
     sheet.classList.add("on");
+    $("closeSheet").onclick = closeSheet;
     const syn = await synopsis(id);
     const want = S.want.includes(id);
     const read = S.read.includes(id);
     card.innerHTML = `
-      <button class="mini" id="closeSheet" type="button">Tutup</button>
-      <h2>${esc(b.title)}</h2>
-      <p class="muted">${esc(b.zh)} · ${esc(b.author)}</p>
-      <p class="meta">${esc(b.genre)} · ${b.pages} halaman · ${b.likes.toLocaleString("id-ID")} suka · ${STATUS[b.status]}</p>
-      <div class="tags">${b.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
-      <div class="syn" id="synText">${esc(syn)}</div>
-      <div class="acts">
-        <button class="mini ${want ? "on-want" : ""}" data-want="${id}" type="button">Ingin Dibaca</button>
-        <button class="mini ${read ? "on-read" : ""}" data-read="${id}" type="button">Sudah Dibaca</button>
+      ${sheetHead(b.title, b.zh)}
+      <div class="sheet-body">
+        <div class="stat-pills">
+          <span class="stat-pill author">${esc(b.author)}</span>
+          <span class="stat-pill pages">${b.pages} hal</span>
+          <span class="stat-pill likes">${b.likes.toLocaleString("id-ID")} suka</span>
+          <span class="stat-pill status">${esc(STATUS[b.status])}</span>
+          <span class="stat-pill genre">${esc(b.genre)}</span>
+        </div>
+        <div class="tags">${tagPills(b)}</div>
+        <section class="syn-card">
+          <h3>Sinopsis Lengkap</h3>
+          <div class="syn" id="synText">${synopsisHtml(syn)}</div>
+        </section>
       </div>
-      <p class="mt8"><a class="btn mint wide" style="display:grid;place-items:center;text-decoration:none" href="${esc(urlOf(b))}" target="_blank" rel="noopener">Baca di 52shuku</a></p>
-      ${opts.bingo ? `<button class="btn gold wide mt8" id="bingoDone" type="button">Centang Selesai (+25 XP)</button>` : ""}
+      <footer class="sheet-foot">
+        <button class="mini ${want ? "on-want" : ""}" data-want="${id}" type="button">♥ Ingin Dibaca</button>
+        <button class="mini ${read ? "on-read" : ""}" data-read="${id}" type="button">✓ Sudah Dibaca</button>
+        <a class="btn mint wide readlink" href="${esc(urlOf(b))}" target="_blank" rel="noopener">Baca di 52shuku →</a>
+        <button class="btn sky wide copy-link" id="copyLink" type="button">Salin Tautan</button>
+        ${opts.bingo ? `<button class="btn gold wide bingo-done" id="bingoDone" type="button">Centang Selesai (+25 XP)</button>` : ""}
+      </footer>
     `;
     $("closeSheet").onclick = closeSheet;
+    $("copyLink").onclick = () => copyNovelLink(urlOf(b), $("copyLink"));
     if (opts.bingo) {
       $("bingoDone").onclick = () => {
         markBingo(opts.bingo.board, opts.bingo.cell);
@@ -591,8 +697,44 @@
       };
     }
   }
+  async function copyNovelLink(url, btn) {
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      const ta = document.createElement("textarea");
+      ta.value = url;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      ta.remove();
+    }
+    if (!ok) return toast("Gagal menyalin tautan");
+    toast("Tautan disalin!");
+    if (btn) {
+      btn.textContent = "✓ Tersalin";
+      clearTimeout(copyNovelLink._t);
+      copyNovelLink._t = setTimeout(() => {
+        if (btn.isConnected) btn.textContent = "Salin Tautan";
+      }, 1400);
+    }
+  }
   function closeSheet() {
     $("sheet").classList.remove("on");
+    $("sheetCard").classList.remove("novel-sheet");
   }
 
   function questHtml() {
@@ -604,8 +746,8 @@
         const got = Math.min(need, S.questProg[id] || 0);
         const done = got >= need;
         const claimed = S.claimed.includes(id);
-        return `<div class="quest-item"><span>${esc(q[1])} · ${got}/${need}</span>
-          <button class="mini" data-claim="${id}" type="button" ${!done || claimed ? "disabled" : ""}>${claimed ? "Sudah" : "Klaim +" + q[2]}</button></div>`;
+        return `<div class="quest-item ${done ? "done" : ""}"><span>${esc(q[1])} · ${got}/${need}</span>
+          <button class="mini claim ${done && !claimed ? "ready" : ""}" data-claim="${id}" type="button" ${!done || claimed ? "disabled" : ""}>${claimed ? "Sudah" : "Klaim +" + q[2]}</button></div>`;
       })
       .join("")}</div>`;
   }
@@ -620,41 +762,56 @@
           .map((s, i) => ({ s, i }))
           .filter((x) => ui.section === "" || x.s[1] === Number(ui.section))
       : [];
+    const filterOn = !!(ui.exclude || ui.section || ui.shelf || ui.sort !== "populer");
+    const ico = {
+      swipe: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 4h8a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zm1 4v2h6V8H8zm0 4v2h4v-2H8z"/></svg>`,
+      bingo: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h6v6h-6v-6z"/></svg>`,
+      gacha: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3 4 8v8l8 5 8-5V8l-8-5zm0 2.2 5.2 3.2L12 11.6 6.8 8.4 12 5.2z"/></svg>`,
+      vs: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 6h7v12H4V6zm9 0h7v12h-7V6zM11 11h2v2h-2v-2z"/></svg>`,
+      wheel: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 2v6l4.5 2.6-.9 1.6L10 12.2V5h2z"/></svg>`,
+      alchemy: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 3h6v2h-1v4.2l4.4 7.3A3 3 0 0 1 15.8 21H8.2a3 3 0 0 1-2.6-4.5L10 9.2V5H9V3zm1.2 8L7.4 16.2c-.3.5 0 1.3.8 1.3h7.6c.8 0 1.1-.8.8-1.3L13.8 11h-3.6z"/></svg>`,
+      map: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 6.5 9 4l6 2.5L20 4v13.5L15 20l-6-2.5L4 20V6.5zM9 6.2v10.1l6 2.5V8.7L9 6.2z"/></svg>`,
+    };
     root.innerHTML = `
-      <input class="search" id="q" placeholder="Cari judul, penulis, atau tag" value="${esc(ui.q)}">
+      <div class="search-row">
+        <input class="search" id="q" placeholder="Cari judul, penulis, atau tag" value="${esc(ui.q)}">
+        <button class="filter-toggle ${ui.filterOpen || filterOn ? "on" : ""}" id="filterToggle" type="button">Filter</button>
+      </div>
       <div class="chips" id="pageChips">
         ${["", "1-100", "101-200", "201-300", "301+"]
-          .map((p) => `<button class="chip ${ui.pages === p ? "on" : ""}" data-pages="${p}" type="button">${p || "Semua hal"}</button>`)
+          .map((p) => `<button class="chip p-${p || "all"} ${ui.pages === p ? "on" : ""}" data-pages="${p}" type="button">${p || "Semua"}</button>`)
           .join("")}
       </div>
-      <input class="exclude mt8" id="exclude" placeholder="Tanpa tag/kata, pisah koma" value="${esc(ui.exclude)}">
-      <div class="row2">
-        <select id="sectionSel">
-          <option value="">28 kategori</option>
-          ${(DATA ? DATA.sections : []).map((s, i) => `<option value="${i}" ${String(ui.section) === String(i) ? "selected" : ""}>${esc(s)}</option>`).join("")}
-        </select>
-        <select id="sortSel">
-          <option value="populer" ${ui.sort === "populer" ? "selected" : ""}>Populer</option>
-          <option value="terbaru" ${ui.sort === "terbaru" ? "selected" : ""}>Terbaru</option>
-          <option value="halaman" ${ui.sort === "halaman" ? "selected" : ""}>Halaman</option>
-        </select>
-      </div>
-      <div class="row2">
-        <select id="shelfSel">
-          <option value="">Semua rak</option>
-          ${shelves.map((x) => `<option value="${x.i}" ${String(ui.shelf) === String(x.i) ? "selected" : ""}>${esc(x.s[0])}</option>`).join("")}
-        </select>
-        <button class="btn ghost" id="resetFilter" type="button">Reset</button>
+      <div class="filter-panel ${ui.filterOpen ? "on" : ""}" id="filterPanel">
+        <input class="exclude" id="exclude" placeholder="Tanpa tag/kata, pisah koma" value="${esc(ui.exclude)}">
+        <div class="row2">
+          <select id="sectionSel">
+            <option value="">28 kategori</option>
+            ${(DATA ? DATA.sections : []).map((s, i) => `<option value="${i}" ${String(ui.section) === String(i) ? "selected" : ""}>${esc(s)}</option>`).join("")}
+          </select>
+          <select id="sortSel">
+            <option value="populer" ${ui.sort === "populer" ? "selected" : ""}>Populer</option>
+            <option value="terbaru" ${ui.sort === "terbaru" ? "selected" : ""}>Terbaru</option>
+            <option value="halaman" ${ui.sort === "halaman" ? "selected" : ""}>Halaman</option>
+          </select>
+        </div>
+        <div class="row2">
+          <select id="shelfSel">
+            <option value="">Semua rak</option>
+            ${shelves.map((x) => `<option value="${x.i}" ${String(ui.shelf) === String(x.i) ? "selected" : ""}>${esc(x.s[0])}</option>`).join("")}
+          </select>
+          <button class="btn ghost" id="resetFilter" type="button">Reset</button>
+        </div>
       </div>
       ${questHtml()}
       <div class="menu">
-        <button class="c7" data-arcade="swipe" type="button">Swipe Buku<small>Geser kanan simpan, kiri lewati</small></button>
-        <button class="c1" data-go="bingo" type="button">Bingo 5×5<small>Papan trope 52shuku</small></button>
-        <button class="c2" data-go="gacha" type="button">Gacha Kartu<small>SSR, SR, R</small></button>
-        <button class="c3" data-arcade="vs" type="button">Pilih Mana?<small>Turnamen 16 novel</small></button>
-        <button class="c4" data-arcade="wheel" type="button">Roda Tema<small>12 tema populer</small></button>
-        <button class="c5" data-arcade="alchemy" type="button">Racik Novel<small>Campur 2–3 trope</small></button>
-        <button class="c6" data-arcade="map" type="button">Peta Baca<small>10 stage halaman</small></button>
+        <button class="c7" data-arcade="swipe" type="button"><span class="menu-ico">${ico.swipe}</span><span>Swipe Buku<small>Geser kanan simpan, kiri lewati</small></span></button>
+        <button class="c1" data-go="bingo" type="button"><span class="menu-ico">${ico.bingo}</span><span>Bingo 5×5<small>Papan trope 52shuku</small></span></button>
+        <button class="c2" data-go="gacha" type="button"><span class="menu-ico">${ico.gacha}</span><span>Gacha Kartu<small>SSR, SR, R</small></span></button>
+        <button class="c3" data-arcade="vs" type="button"><span class="menu-ico">${ico.vs}</span><span>Pilih Mana?<small>Turnamen 16 novel</small></span></button>
+        <button class="c4" data-arcade="wheel" type="button"><span class="menu-ico">${ico.wheel}</span><span>Roda Tema<small>12 tema populer</small></span></button>
+        <button class="c5" data-arcade="alchemy" type="button"><span class="menu-ico">${ico.alchemy}</span><span>Racik Novel<small>Campur 2–3 trope</small></span></button>
+        <button class="c6" data-arcade="map" type="button"><span class="menu-ico">${ico.map}</span><span>Peta Baca<small>10 stage halaman</small></span></button>
       </div>
       <div class="list-head"><h2>Daftar Pustaka Utama</h2><span>${ready ? list.length.toLocaleString("id-ID") + " judul" : "Memuat katalog…"}</span></div>
       <div id="catalog">
@@ -669,27 +826,31 @@
       $("q").focus();
       $("q").setSelectionRange(ui.q.length, ui.q.length);
     };
-    $("exclude").onchange = (e) => {
+    $("filterToggle").onclick = () => {
+      ui.filterOpen = !ui.filterOpen;
+      renderBeranda();
+    };
+    if ($("exclude")) $("exclude").onchange = (e) => {
       ui.exclude = e.target.value;
       ui.shown = PAGE;
       renderBeranda();
     };
-    $("sectionSel").onchange = (e) => {
+    if ($("sectionSel")) $("sectionSel").onchange = (e) => {
       ui.section = e.target.value;
       ui.shelf = "";
       ui.shown = PAGE;
       renderBeranda();
     };
-    $("shelfSel").onchange = (e) => {
+    if ($("shelfSel")) $("shelfSel").onchange = (e) => {
       ui.shelf = e.target.value;
       ui.shown = PAGE;
       renderBeranda();
     };
-    $("sortSel").onchange = (e) => {
+    if ($("sortSel")) $("sortSel").onchange = (e) => {
       ui.sort = e.target.value;
       renderBeranda();
     };
-    $("resetFilter").onclick = () => {
+    if ($("resetFilter")) $("resetFilter").onclick = () => {
       ui.q = ui.pages = ui.exclude = ui.section = ui.shelf = "";
       ui.sort = "populer";
       ui.shown = PAGE;
@@ -835,6 +996,7 @@
     const cell = board.cells[i];
     const list = cellMatches(cell).slice(0, 30);
     const card = $("sheetCard");
+    card.classList.remove("novel-sheet");
     $("sheet").classList.add("on");
     card.innerHTML = `<button class="mini" id="closeSheet" type="button">Tutup</button>
       <h2>${esc(cell[0])}</h2>
@@ -1510,6 +1672,7 @@
     const st = STAGES[n - 1];
     const list = BOOKS.filter((b) => b.pages >= st[2] && b.pages <= st[3]).slice(0, 12);
     $("sheet").classList.add("on");
+    $("sheetCard").classList.remove("novel-sheet");
     $("sheetCard").innerHTML = `<button class="mini" id="closeSheet" type="button">Tutup</button>
       <h2>Stage ${n}: ${esc(st[1])}</h2>
       ${list.map((b) => cardHtml(b, `<button class="mini" data-cleared="${n}" data-book="${b.id}" type="button">Tandai stage</button>`)).join("")}`;
@@ -1732,6 +1895,7 @@
     if (want) {
       e.stopPropagation();
       toggleWant(Number(want.dataset.want));
+      refreshSheetActions(Number(want.dataset.want));
       go(ui.view);
       return;
     }
@@ -1739,6 +1903,7 @@
     if (read) {
       e.stopPropagation();
       toggleRead(Number(read.dataset.read));
+      refreshSheetActions(Number(read.dataset.read));
       go(ui.view);
       return;
     }
