@@ -258,6 +258,8 @@
     wheelAngle: 0,
     wheelSpinning: false,
     arcadeCat: "semua",
+    orbitQ: "",
+    orbitShelf: "",
   };
 
   let DATA = null;
@@ -496,6 +498,8 @@
           days: row[10],
           year: 2015,
         };
+        b._tagSet = new Set(tags.map((t) => String(t).toLowerCase()));
+        b._shelfSet = new Set(shelves);
         const dt = new Date(Date.UTC(2015, 0, 1));
         dt.setUTCDate(dt.getUTCDate() + (row[10] || 0));
         b.year = dt.getUTCFullYear();
@@ -825,6 +829,7 @@
         <button class="c6" data-arcade="map" type="button"><span class="menu-ico">${ico.map}</span><span>Peta Baca<small>10 stage halaman</small></span></button>
       </div>
       <div class="quick-modes">
+        <button class="chip orbit-chip" data-arcade="orbit" type="button">Orbit Kemiripan</button>
         <button class="chip" data-arcade="tarot" type="button">Tarot 3 Kartu</button>
         <button class="chip" data-arcade="tier" type="button">Tier List</button>
         <button class="chip" data-arcade="higher" type="button">Tebak Suka</button>
@@ -2312,6 +2317,231 @@
     };
   }
 
+  function popularBook() {
+    let best = BOOKS[0];
+    for (const b of BOOKS) if (!best || b.likes > best.likes) best = b;
+    return best;
+  }
+  function similarityScore(a, b) {
+    if (!a || !b || a.id === b.id) return 0;
+    let score = 0;
+    if (a.genre && b.genre && a.genre === b.genre) score += 32;
+    const aTags = a._tagSet || new Set((a.tags || []).map((t) => String(t).toLowerCase()));
+    let sharedTags = 0;
+    for (const t of b.tags || []) if (aTags.has(String(t).toLowerCase())) sharedTags += 1;
+    score += Math.round(40 * Math.min(1, sharedTags / Math.max((a.tags || []).length, 1)));
+    const aShelves = a._shelfSet || new Set(a.shelves || []);
+    let sharedShelves = 0;
+    for (const s of b.shelves || []) if (aShelves.has(s)) sharedShelves += 1;
+    score += Math.round(18 * Math.min(1, sharedShelves / Math.max((a.shelves || []).length, 1)));
+    const diff = Math.abs((a.pages || 0) - (b.pages || 0));
+    if (diff <= 40) score += 10;
+    else if (diff <= 90) score += 7;
+    else if (diff <= 160) score += 4;
+    else if (diff <= 250) score += 2;
+    return Math.max(1, Math.min(99, score));
+  }
+  function matchPct(raw) {
+    return Math.min(99, Math.max(72, Math.round(50 + raw * 0.6)));
+  }
+  function sharedOrbitTag(a, b) {
+    const aTags = a._tagSet || new Set((a.tags || []).map((t) => String(t).toLowerCase()));
+    const hit = (b.tags || []).find((t) => aTags.has(String(t).toLowerCase()));
+    if (hit) return hit;
+    if (a.genre && a.genre === b.genre) return a.genre;
+    const aShelves = a._shelfSet || new Set(a.shelves || []);
+    const si = (b.shelves || []).find((s) => aShelves.has(s));
+    if (si != null && DATA.shelves[si]) return DATA.shelves[si][0];
+    return "Mirip";
+  }
+  function orbitNeighbors(center, visited) {
+    const skip = new Set(visited);
+    skip.add(center.id);
+    const ranked = [];
+    for (const b of BOOKS) {
+      if (skip.has(b.id)) continue;
+      ranked.push({
+        id: b.id,
+        score: matchPct(similarityScore(center, b)),
+        raw: similarityScore(center, b),
+        likes: b.likes,
+        tag: sharedOrbitTag(center, b),
+      });
+    }
+    ranked.sort((x, y) => y.raw - x.raw || y.likes - x.likes);
+    return ranked.slice(0, 6);
+  }
+
+  let ORBIT = null;
+  function bootOrbit(id, opts = {}) {
+    const b = book(id) || popularBook();
+    if (!b) return;
+    if (!ORBIT || opts.resetTrail) {
+      ORBIT = { centerId: b.id, trail: [b.id], sats: [], pick: 0 };
+    } else if (ORBIT.centerId !== b.id) {
+      ORBIT.trail.push(b.id);
+      if (ORBIT.trail.length > 12) ORBIT.trail = ORBIT.trail.slice(-12);
+      ORBIT.centerId = b.id;
+      ORBIT.pick = 0;
+    }
+    ORBIT.sats = orbitNeighbors(b, ORBIT.trail);
+    if (opts.award) addXp(10, opts.why || "Lompat orbit");
+  }
+  function renderOrbit(root, back) {
+    if (!ORBIT) bootOrbit(popularBook().id, { resetTrail: true });
+    const center = book(ORBIT.centerId) || popularBook();
+    if (!center) {
+      root.innerHTML = `${back}<p class="muted">Katalog belum siap.</p>`;
+      bindArcadeBack();
+      return;
+    }
+    if (!ORBIT.sats.length) ORBIT.sats = orbitNeighbors(center, ORBIT.trail);
+    const q = (ui.orbitQ || "").trim().toLowerCase();
+    const hits = q ? BOOKS.filter((b) => hay(b).includes(q)).slice(0, 6) : [];
+    const shelfIds = ui.orbitShelf === "read" ? S.read : ui.orbitShelf === "want" ? S.want : [];
+    const shelfBooks = shelfIds.map((id) => book(id)).filter(Boolean).slice(0, 8);
+    const chosen = ORBIT.sats[ORBIT.pick] || ORBIT.sats[0];
+    const pickBook = chosen ? book(chosen.id) : null;
+    const wantCenter = S.want.includes(center.id);
+    root.innerHTML = `${back}<div class="panel game-panel">
+      <div class="game-banner orbit-banner"><span class="banner-ico">◎</span><div><h2>Orbit Kemiripan Novel</h2><p>Radar Semesta 52shuku · 6 novel paling mirip</p></div></div>
+      <input class="search" id="orbitQ" placeholder="Cari novel untuk jadi pusat" value="${esc(ui.orbitQ || "")}">
+      <div class="chips">
+        <button class="chip" id="orbitRand" type="button">Acak Pusat</button>
+        <button class="chip ${ui.orbitShelf === "read" ? "on" : ""}" id="orbitRead" type="button">Sudah Dibaca</button>
+        <button class="chip ${ui.orbitShelf === "want" ? "on" : ""}" id="orbitWant" type="button">Ingin Dibaca</button>
+      </div>
+      <div class="orbit-hits">${hits.map((b) => `<button class="chip" data-orbit-start="${b.id}" type="button">${esc(b.title)}</button>`).join("")}</div>
+      ${
+        ui.orbitShelf
+          ? `<div class="orbit-hits">${
+              shelfBooks.length
+                ? shelfBooks.map((b) => `<button class="chip" data-orbit-start="${b.id}" type="button">${esc(b.title)}</button>`).join("")
+                : `<p class="muted">Rak ini masih kosong.</p>`
+            }</div>`
+          : ""
+      }
+    </div>
+    <div class="orbit-stage" id="orbitStage">
+      <svg class="orbit-rings" viewBox="0 0 360 368" aria-hidden="true">
+        <circle cx="180" cy="184" r="64"></circle>
+        <circle cx="180" cy="184" r="108"></circle>
+        <circle cx="180" cy="184" r="148"></circle>
+        <circle class="orbit-sweep" cx="180" cy="184" r="108"></circle>
+      </svg>
+      <div class="orbit-center">
+        <span class="orbit-kicker">Planet Pusat</span>
+        <b>${esc(center.title)}</b>
+        <small>${esc(center.author)} · ${center.pages} hal</small>
+        <i class="tag lead">${esc(center.genre || "Novel")}</i>
+        <div class="orbit-center-acts">
+          <button class="mini" data-open="${center.id}" type="button">Sinopsis Lengkap</button>
+          <button class="mini want ${wantCenter ? "on-want" : ""}" data-want="${center.id}" type="button">♥ Ingin Dibaca</button>
+        </div>
+      </div>
+      ${ORBIT.sats
+        .map((sat, i) => {
+          const b = book(sat.id);
+          if (!b) return "";
+          const want = S.want.includes(b.id);
+          return `<article class="orbit-sat sat-${i} ${ORBIT.pick === i ? "on" : ""}">
+            <button class="orbit-sat-main" data-orbit-jump="${b.id}" type="button">
+              <span class="orbit-score">${sat.score}% cocok</span>
+              <b>${esc(b.title)}</b>
+              <i class="tag">${esc(sat.tag)}</i>
+            </button>
+            <button class="orbit-syn" data-open="${b.id}" type="button" aria-label="Sinopsis ${esc(b.title)}">Sinopsis</button>
+          </article>`;
+        })
+        .join("")}
+    </div>
+    ${
+      pickBook
+        ? `<div class="panel orbit-dock">
+      <p class="muted">Ketuk satelit untuk Lompat Orbit · ${chosen.score}% cocok</p>
+      <b>${esc(pickBook.title)}</b>
+      <div class="orbit-dock-acts">
+        <button class="btn mint wide" id="orbitJump" type="button">Jadikan Pusat (Lompat Orbit)</button>
+        <div class="orbit-dock-row">
+          <button class="btn sky" data-open="${pickBook.id}" type="button">Sinopsis Lengkap</button>
+          <button class="mini want ${S.want.includes(pickBook.id) ? "on-want" : ""}" data-want="${pickBook.id}" type="button">♥ Ingin Dibaca</button>
+        </div>
+      </div>
+    </div>`
+        : ""
+    }
+    <div class="panel orbit-trail-panel">
+      <b>Jejak Orbit</b>
+      <div class="orbit-trail">${ORBIT.trail
+        .map((id, i) => {
+          const b = book(id);
+          return `<button class="chip ${i === ORBIT.trail.length - 1 ? "on" : ""}" data-orbit-trail="${i}" type="button">${esc(b ? b.title : "Novel")}</button>`;
+        })
+        .join('<span class="orbit-arrow">→</span>')}</div>
+    </div>`;
+    bindArcadeBack();
+    $("orbitQ").oninput = (e) => {
+      ui.orbitQ = e.target.value;
+      renderArcade();
+      $("orbitQ").focus();
+      $("orbitQ").setSelectionRange(ui.orbitQ.length, ui.orbitQ.length);
+    };
+    $("orbitRand").onclick = () => {
+      ui.orbitShelf = "";
+      ui.orbitQ = "";
+      let next = pick(BOOKS);
+      let guard = 0;
+      while (next && next.id === center.id && guard++ < 12) next = pick(BOOKS);
+      bootOrbit(next.id, { resetTrail: true });
+      renderArcade();
+    };
+    $("orbitRead").onclick = () => {
+      ui.orbitShelf = ui.orbitShelf === "read" ? "" : "read";
+      renderArcade();
+    };
+    $("orbitWant").onclick = () => {
+      ui.orbitShelf = ui.orbitShelf === "want" ? "" : "want";
+      renderArcade();
+    };
+    root.querySelectorAll("[data-orbit-start]").forEach((btn) => {
+      btn.onclick = () => {
+        ui.orbitQ = "";
+        ui.orbitShelf = "";
+        bootOrbit(Number(btn.dataset.orbitStart), { resetTrail: true });
+        renderArcade();
+      };
+    });
+    const jumpTo = (id) => {
+      bootOrbit(id, { award: true, why: "Lompat orbit" });
+      renderArcade();
+      window.scrollTo(0, 0);
+    };
+    root.querySelectorAll("[data-orbit-jump]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        jumpTo(Number(btn.dataset.orbitJump));
+      };
+    });
+    root.querySelectorAll(".orbit-syn").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        openNovel(Number(btn.dataset.open));
+      };
+    });
+    if ($("orbitJump") && pickBook) $("orbitJump").onclick = () => jumpTo(pickBook.id);
+    root.querySelectorAll("[data-orbit-trail]").forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.orbitTrail);
+        const id = ORBIT.trail[idx];
+        ORBIT.trail = ORBIT.trail.slice(0, idx + 1);
+        ORBIT.centerId = id;
+        ORBIT.pick = 0;
+        ORBIT.sats = orbitNeighbors(book(id), ORBIT.trail);
+        renderArcade();
+      };
+    });
+  }
+
   function renderArcade() {
     const root = $("view-arcade");
     if (!DATA) {
@@ -2320,6 +2550,7 @@
     }
     if (!ui.arcade) {
       const modes = [
+        ["orbit", "temukan", "Orbit Kemiripan Novel", "Radar Semesta: 6 novel paling mirip", "coral"],
         ["swipe", "temukan", "Swipe Buku", "Geser kartu ala Tinder: simpan atau lewati", "teal"],
         ["wheel", "temukan", "Roda Putar Tema", "12 tema, langsung dapat daftar novel", "gold"],
         ["alchemy", "temukan", "Racik Novel", "Campur 2–3 trope", "teal"],
@@ -2350,9 +2581,15 @@
         ["koleksi", "Kartu & Koleksi"],
       ];
       const shown = modes.filter((m) => ui.arcadeCat === "semua" || m[1] === ui.arcadeCat);
+      const showOrbitLaunch = ui.arcadeCat === "semua" || ui.arcadeCat === "temukan";
       root.innerHTML = `<div class="chips arcade-cats">${cats
         .map((c) => `<button class="chip ${ui.arcadeCat === c[0] ? "on" : ""}" data-arcade-cat="${c[0]}" type="button">${c[1]}</button>`)
         .join("")}</div>
+        ${
+          showOrbitLaunch
+            ? `<button class="orbit-launch" data-arcade="orbit" type="button"><span>◎</span><b>Orbit Kemiripan Novel<small>Radar Semesta 52shuku · lompat ke 6 novel paling mirip</small></b></button>`
+            : ""
+        }
         <div class="arcade-grid">${shown
           .map((m) => {
             const style =
@@ -2395,6 +2632,7 @@
     if (ui.arcade === "kolase") return renderKolase(root, back);
     if (ui.arcade === "thread") return renderThread(root, back);
     if (ui.arcade === "wrapped") return renderWrapped(root, back);
+    if (ui.arcade === "orbit") return renderOrbit(root, back);
   }
 
   let VS = null;
