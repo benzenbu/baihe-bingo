@@ -161,8 +161,87 @@ a { color: #236B55; }
 }
 .badge-count svg { width: 14px; height: 14px; }
 
-.view { display: none; padding: 8px 12px calc(var(--nav-h) + 18px); }
+.view { display: none; padding: 8px 12px 12px; }
 .view.on { display: block; }
+
+.site-footer {
+  margin-top: 8px;
+  padding: 22px 16px calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
+  background: #242E30;
+  color: #D9E5E8;
+}
+.footer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 14px;
+}
+.footer-col h2 {
+  margin: 0 0 8px;
+  color: #F7FAFB;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+.footer-col p {
+  margin: 0 0 10px;
+  color: #9FB1B5;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.footer-col button,
+.footer-col a,
+.footer-bar button {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+  color: #D9E5E8;
+  text-align: left;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+}
+.footer-col button:hover,
+.footer-col a:hover,
+.footer-bar button:hover { color: #59B99D; }
+.footer-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #314044;
+  color: #D9E5E8;
+  font-size: 12px;
+  font-weight: 800;
+}
+.footer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid #3A4A4E;
+}
+.footer-bar p {
+  flex: 1 1 180px;
+  margin: 0;
+  color: #9FB1B5;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.footer-bar button {
+  width: auto;
+  padding: 0;
+  color: #59B99D;
+}
+@media (min-width: 900px) {
+  .app { max-width: 960px; }
+  .nav { max-width: 960px; }
+  .footer-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+}
 
 .nav {
   position: fixed;
@@ -2089,21 +2168,205 @@ select, .exclude {
   .app { box-shadow: 0 0 0 1px #CFDCE2; }
 }
 
+/* Full-screen Three.js stage */
+#threeCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 12;
+  display: none;
+  touch-action: none;
+}
+#threeCanvas.on { display: block; }
+.reward-drawer {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: min(480px, 100vw);
+  max-height: 52dvh;
+  overflow: auto;
+  z-index: 26;
+  padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
+  background: rgba(255,255,255,.96);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -8px 24px rgba(36,43,45,.16);
+  display: none;
+}
+.reward-drawer:not([hidden]) { display: block; }
+.reward-drawer[hidden] { display: none !important; }
+.reward-close { margin-bottom: 8px; }
+.reward-drawer .btn,
+.reward-drawer .btn.wide,
+.reward-drawer .mini,
+body.webgl-game .reward-drawer .btn,
+body.webgl-game .reward-drawer .btn.wide,
+body.webgl-game.play-mode .reward-drawer .btn,
+body.webgl-game.play-mode .reward-drawer .btn.wide {
+  position: static !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  top: auto !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 8px 0 0 !important;
+  transform: none !important;
+  z-index: auto !important;
+}
+body.webgl-game #view-arcade .prize-card,
+body.webgl-game #view-arcade .card {
+  display: none !important;
+}
+body.webgl-game .app,
+body.webgl-game .view.on {
+  background: transparent !important;
+}
+body.webgl-game #view-arcade,
+body.webgl-game #view-bingo,
+body.webgl-game #view-gacha {
+  position: relative;
+  z-index: 16;
+  pointer-events: none;
+}
+body.webgl-game #view-arcade button,
+body.webgl-game #view-arcade .chip,
+body.webgl-game #view-arcade input,
+body.webgl-game #view-arcade select,
+body.webgl-game #view-arcade .prize-card,
+body.webgl-game #view-bingo button,
+body.webgl-game #view-gacha button,
+body.webgl-game #view-gacha select,
+body.webgl-game #view-gacha input,
+body.webgl-game .reward-drawer,
+body.webgl-game .reward-drawer * {
+  pointer-events: auto;
+}
+body.webgl-game .game-banner,
+body.webgl-game .pinata-field,
+body.webgl-game .claw-glass,
+body.webgl-game .stack-field,
+body.webgl-game .cookie-stage,
+body.webgl-game #plinkoCanvas,
+body.webgl-game #pinballCanvas,
+body.webgl-game .slot-reels,
+body.webgl-game .gasha-globe,
+body.webgl-game .gasha-chute,
+body.webgl-game .race-tracks,
+body.webgl-game .whack-grid,
+body.webgl-game .safe-box,
+body.webgl-game .soup-pot,
+body.webgl-game .balloon-field,
+body.webgl-game .catch-field,
+body.webgl-game .scratch-wrap,
+body.webgl-game .pinata-progress,
+body.webgl-game .pinata-count,
+body.webgl-game .cookie-hint {
+  display: none !important;
+}
+body.webgl-game #view-arcade .panel,
+body.webgl-game #view-arcade .game-panel {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+body.webgl-game .claw-controls,
+body.webgl-game #pinballShoot,
+body.webgl-game #view-arcade #pinballShoot,
+body.webgl-game #pinataBtn,
+body.webgl-game #pinataAgain,
+body.webgl-game #stackDrop,
+body.webgl-game #cookieTapBtn,
+body.webgl-game #cookieAgain,
+body.webgl-game #plinkoDrop,
+body.webgl-game #slotSpin,
+body.webgl-game #gashaKnob,
+body.webgl-game #raceStart,
+body.webgl-game #whackStart,
+body.webgl-game #safeGuess,
+body.webgl-game #safeAgain,
+body.webgl-game #soupCook,
+body.webgl-game #catchStart,
+body.webgl-game #balloonNew,
+body.webgl-game .race-picks,
+body.webgl-game .plinko-lanes,
+body.webgl-game .soup-ings,
+body.webgl-game .safe-pad,
+body.webgl-game #safeInput,
+body.webgl-game .catch-field + .row2 {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 18px;
+  z-index: 21;
+  width: auto;
+  max-width: 448px;
+  margin: 0 auto;
+}
+body.webgl-game .claw-controls { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 8px; }
+body.webgl-game #gashaKnob {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+body.webgl-game .race-picks,
+body.webgl-game .plinko-lanes,
+body.webgl-game .soup-ings,
+body.webgl-game .safe-pad {
+  bottom: 78px;
+}
+body.webgl-game #safeInput { bottom: 132px; }
+body.webgl-game #clawPrize,
+body.webgl-game #pinballPrize,
+body.webgl-game #plinkoPrize,
+body.webgl-game #slotHits,
+body.webgl-game #gashaPrize,
+body.webgl-game #balloonPrize,
+body.webgl-game #stackHaul,
+body.webgl-game #whackHaul,
+body.webgl-game #catchHaul,
+body.webgl-game #safePrize,
+body.webgl-game #soupMenu,
+body.webgl-game #raceOut,
+body.webgl-game .fortune-slip,
+body.webgl-game #view-arcade .prize-card,
+body.webgl-game #view-arcade .card {
+  display: none !important;
+}
+body.webgl-ambient #threeCanvas.on { opacity: 1; }
+body.webgl-ambient #view-arcade,
+body.webgl-ambient #view-bingo,
+body.webgl-ambient #view-gacha {
+  position: relative;
+  z-index: 16;
+}
+body.webgl-ambient .view.on {
+  background: linear-gradient(180deg, rgba(230,238,241,.12), rgba(230,238,241,.55));
+}
+body.webgl-ambient .zona-card,
+body.webgl-ambient .panel,
+body.webgl-ambient .card,
+body.webgl-ambient .zona-hero {
+  background: rgba(255,255,255,.9);
+}
+
 /* Full-screen 3D Play Store stage */
 .game-hud {
   position: fixed;
-  left: 50%;
-  top: 0;
-  transform: translateX(-50%);
-  width: 100%;
-  max-width: 480px;
-  z-index: 36;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  width: auto;
+  max-width: none;
+  z-index: 24;
   display: none;
-  grid-template-columns: 48px 1fr auto;
+  grid-template-columns: 44px 1fr auto;
   gap: 8px;
   align-items: center;
-  padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
-  background: linear-gradient(180deg, rgba(230,238,241,.96), rgba(230,238,241,.78));
+  padding: env(safe-area-inset-top) 0 0;
+  background: transparent;
   pointer-events: none;
 }
 .game-hud.on { display: grid; }
@@ -2150,15 +2413,15 @@ select, .exclude {
 
 body.play-mode { background: #D7E2E8; overflow: hidden; }
 body.play-mode .topbar,
-body.play-mode .nav { display: none; }
+body.play-mode .nav,
+body.play-mode .site-footer { display: none; }
 body.play-mode .app {
-  max-width: 480px;
+  max-width: none;
+  width: 100vw;
   height: 100dvh;
   min-height: 100dvh;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 50% -10%, #E1F2EC 0 28%, transparent 29%),
-    linear-gradient(180deg, #E6EEF1, #DDE6EB);
+  background: #E6EEF1;
 }
 body.play-mode .view.on {
   display: block;
@@ -2188,8 +2451,6 @@ body.play-mode .panel {
 body.play-mode .game-banner,
 body.play-mode .zona-hero,
 body.play-mode .profile-banner {
-  transform: rotateX(6deg);
-  transform-origin: center top;
   box-shadow: 0 8px 0 rgba(27,86,68,.28), inset 0 1px 0 rgba(255,255,255,.28);
 }
 body.play-mode .btn,
@@ -2405,4 +2666,100 @@ body.play-mode #pinballCanvas {
   background: radial-gradient(circle at 30% 24%, #E4D7B8, #B8A378 70%, #9A8660);
   box-shadow: inset 0 -10px 0 #9A8660, 0 8px 0 rgba(36,43,45,.12);
 }
+.game-dock {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 18px;
+  z-index: 23;
+  display: none;
+  gap: 8px;
+  max-width: 448px;
+  margin: 0 auto;
+}
+.game-dock.on { display: grid; }
+.game-dock .btn,
+.game-dock .chip,
+.game-dock .claw-controls,
+.game-dock .row2 {
+  position: static !important;
+  width: 100%;
+}
+.game-dock .race-picks,
+.game-dock .plinko-lanes,
+.game-dock .soup-ings {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  width: 100%;
+}
+.game-dock .race-picks .chip,
+.game-dock .plinko-lanes .chip,
+.game-dock .soup-ings .chip {
+  width: auto;
+  flex: 1 1 22%;
+  min-height: 40px;
+  padding: 8px 6px;
+  font-size: 12px;
+}
 .play-fs-btn { margin-top: 8px; }
+
+/* Keep WebGL games edge-to-edge after earlier play-mode rules */
+body.webgl-game.play-mode .game-panel,
+body.webgl-game.play-mode .panel,
+body.webgl-game.play-mode .view.on,
+body.webgl-game.play-mode .app {
+  perspective: none !important;
+  transform: none !important;
+  filter: none !important;
+}
+body.webgl-game.play-mode .game-panel,
+body.webgl-game.play-mode .panel {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+body.webgl-game.play-mode .btn.wide,
+body.webgl-game.play-mode #pinballShoot,
+body.webgl-game.play-mode #pinataBtn,
+body.webgl-game.play-mode #pinataAgain,
+body.webgl-game.play-mode #stackDrop,
+body.webgl-game.play-mode #cookieTapBtn,
+body.webgl-game.play-mode #cookieAgain,
+body.webgl-game.play-mode #plinkoDrop,
+body.webgl-game.play-mode #slotSpin,
+body.webgl-game.play-mode #raceStart,
+body.webgl-game.play-mode #whackStart,
+body.webgl-game.play-mode #safeGuess,
+body.webgl-game.play-mode #safeAgain,
+body.webgl-game.play-mode #soupCook,
+body.webgl-game.play-mode #catchStart,
+body.webgl-game.play-mode #balloonNew,
+body.webgl-game.play-mode .claw-controls {
+  position: fixed !important;
+  left: 16px !important;
+  right: 16px !important;
+  top: auto !important;
+  bottom: 18px !important;
+  z-index: 21 !important;
+  width: auto !important;
+  max-width: 448px;
+  margin-left: auto;
+  margin-right: auto;
+}
+body.webgl-game.play-mode #view-arcade .muted,
+body.webgl-game.play-mode #pinballHud,
+body.webgl-game.play-mode #stackHud,
+body.webgl-game.play-mode #whackHud,
+body.webgl-game.play-mode #catchHud {
+  display: none !important;
+}
+body.webgl-game.play-mode .safe-hint {
+  position: fixed;
+  top: 68px;
+  left: 16px;
+  right: 16px;
+  z-index: 21;
+  text-align: center;
+  color: #242B2D;
+}

@@ -250,6 +250,7 @@
     swipeHist: [],
     swipeReady: false,
     playFs: false,
+    rewardDismissed: "",
     blind: false,
     albumRar: "",
     albumTab: false,
@@ -1533,6 +1534,7 @@
     AUTHOR_WHEEL.spinning = false;
     const confetti = $("confetti");
     if (confetti) confetti.classList.add("hidden");
+    if (window.ThreeStage) window.ThreeStage.stop();
   }
   function onVisualStop(fn) {
     VISUAL_STOP.push(fn);
@@ -1603,6 +1605,103 @@
     if ((ui.view === "bingo" || ui.view === "gacha") && ui.playFs) return true;
     return false;
   }
+  const WEBGL_GAMES = ["pinball", "pinata", "claw", "stack", "cookie", "plinko", "slot", "gasha", "race", "whack", "safe", "soup", "balloon", "catch", "scratch"];
+  function mountThree() {
+    const canvas = $("threeCanvas");
+    const drawer = $("rewardDrawer");
+    if (!playModeOn()) {
+      document.body.classList.remove("webgl-game", "webgl-ambient");
+      if (window.ThreeStage) window.ThreeStage.stop();
+      if (canvas) canvas.classList.remove("on");
+      ui.rewardSession = "";
+      ui.rewardBaseline = "";
+      if (drawer) {
+        drawer.hidden = true;
+        drawer.innerHTML = "";
+      }
+      return;
+    }
+    const mode = ui.view === "arcade" ? ui.arcade : "ambient";
+    const visual = WEBGL_GAMES.includes(mode);
+    document.body.classList.toggle("webgl-game", visual);
+    document.body.classList.toggle("webgl-ambient", !visual);
+    if (window.ThreeStage) window.ThreeStage.mount(visual ? mode : "ambient");
+    const dock = $("gameDock");
+    if (dock) {
+      dock.classList.toggle("on", visual);
+      dock.hidden = !visual;
+      if (!visual) dock.innerHTML = "";
+      else {
+        const movers = [
+          ".claw-controls",
+          "#pinballShoot",
+          "#pinataBtn",
+          "#pinataAgain",
+          "#stackDrop",
+          "#cookieTapBtn",
+          "#cookieAgain",
+          "#plinkoDrop",
+          "#slotSpin",
+          "#gashaKnob",
+          ".race-picks",
+          "#raceStart",
+          "#whackStart",
+          ".safe-pad",
+          "#safeInput",
+          "#safeGuess",
+          "#safeAgain",
+          ".soup-ings",
+          "#soupCook",
+          "#catchStart",
+          "#balloonNew",
+          ".row2",
+        ];
+        const fresh = movers.some((sel) => document.querySelector("#view-arcade " + sel));
+        if (fresh) dock.innerHTML = "";
+        movers.forEach((sel) => {
+          const el = document.querySelector("#view-arcade " + sel);
+          if (el) dock.appendChild(el);
+        });
+      }
+    }
+    if (drawer) {
+      drawer.hidden = true;
+      const view = ui.view === "arcade" ? $("view-arcade") : ui.view === "bingo" ? $("view-bingo") : $("view-gacha");
+      const prizes = visual && view ? [...view.querySelectorAll(".prize-card")] : [];
+      const sig = prizes.map((el) => el.dataset.open || "").join(",");
+      const session = visual ? ui.view + ":" + mode : "";
+      if (ui.rewardSession !== session) {
+        ui.rewardSession = session;
+        ui.rewardBaseline = sig;
+        ui.rewardDismissed = "";
+        drawer.innerHTML = "";
+      }
+      if (visual && prizes.length && sig !== ui.rewardBaseline && ui.rewardDismissed !== sig) {
+        drawer.hidden = false;
+        drawer.innerHTML =
+          `<button class="mini reward-close" id="rewardClose" type="button">Tutup</button>` +
+          prizes.map((el) => el.outerHTML).join("") +
+          `<button class="btn mint wide" id="rewardAgain" type="button">Main Lagi</button>`;
+        $("rewardClose").onclick = () => {
+          ui.rewardDismissed = sig;
+          drawer.hidden = true;
+        };
+        const again = drawer.querySelector("#rewardAgain");
+        const srcAgain = $("pinataAgain") || $("cookieAgain") || $("safeAgain") || $("stackDrop") || $("clawDrop") || $("pinballShoot") || $("plinkoDrop") || $("gashaKnob") || $("slotSpin") || $("catchStart") || $("raceStart");
+        if (again) {
+          again.onclick = () => {
+            ui.rewardDismissed = "";
+            drawer.hidden = true;
+            if (srcAgain) srcAgain.click();
+          };
+        }
+      } else if (!prizes.length) {
+        drawer.innerHTML = "";
+        ui.rewardDismissed = "";
+        ui.rewardBaseline = "";
+      }
+    }
+  }
   function gameHudScore() {
     if (ui.arcade === "pinball" && PINBALL) return "Skor " + PINBALL.score;
     if (ui.arcade === "pinata" && PINATA) return PINATA.taps + "/5";
@@ -1617,7 +1716,7 @@
     stopVisual();
     if (ui.view === "bingo" || ui.view === "gacha") {
       ui.playFs = false;
-      go(ui.view);
+      go("beranda");
       return;
     }
     if (ZONA_PLAY.includes(ui.arcade) && ui.arcade !== "zona") {
@@ -1639,11 +1738,15 @@
     hud.classList.toggle("on", on);
     const fallback = $("gameHudBack");
     if (fallback) fallback.hidden = false;
-    if (!on) return;
+    if (!on) {
+      mountThree();
+      return;
+    }
     const title =
       ui.view === "bingo" ? "Bingo 5×5" : ui.view === "gacha" ? "Gacha Kartu" : GAME_TITLES[ui.arcade] || "Arcade";
     if ($("gameHudTitle")) $("gameHudTitle").textContent = title;
     if ($("gameHudScore")) $("gameHudScore").textContent = gameHudScore();
+    queueMicrotask(() => mountThree());
   }
   function shadeHex(hex, amt) {
     const h = hex.replace("#", "");
@@ -1688,6 +1791,7 @@
     ctx.fill();
   }
   function paintPinball(ctx, bumpers, ball) {
+    if (!ctx) return;
     ctx.clearRect(0, 0, 366, 280);
     const bg = ctx.createLinearGradient(0, 0, 0, 280);
     bg.addColorStop(0, "#E6EFF3");
@@ -3252,6 +3356,7 @@
       PLINKO.busy = true;
       const coin = { x: 70 + lane * 56, y: 12, vx: 0, vy: 1.4 };
       let raf = 0;
+      const started = performance.now();
       const tick = () => {
         coin.vy += 0.18;
         coin.x += coin.vx;
@@ -3272,7 +3377,7 @@
         if (coin.x < 12) coin.x = 12;
         if (coin.x > 354) coin.x = 354;
         draw(coin);
-        if (coin.y < 246) {
+        if (coin.y < 246 && performance.now() - started < 2200) {
           raf = requestAnimationFrame(tick);
           return;
         }
@@ -3914,13 +4019,14 @@
       renderArcade();
       const ball = { x: 183, y: 250, vx: (Math.random() - 0.5) * 3.2, vy: -6.2 };
       let frames = 0;
+      const started = performance.now();
       const tick = () => {
         if (!PINBALL || ui.arcade !== "pinball") {
           PINBALL_RAF = 0;
           return;
         }
         frames += 1;
-        ball.vy += 0.16;
+        ball.vy += 0.22;
         ball.x += ball.vx;
         ball.y += ball.vy;
         if (ball.x < 10 || ball.x > 356) ball.vx *= -1;
@@ -3938,7 +4044,7 @@
         const live = $("pinballCanvas");
         if (live) paintPinball(live.getContext("2d"), bumpers, ball);
         if ($("pinballHud")) $("pinballHud").textContent = "Skor " + PINBALL.score;
-        if (ball.y > 268 || frames > 420) {
+        if (ball.y > 268 || frames > 180 || performance.now() - started > 2400) {
           PINBALL.busy = false;
           PINBALL.prize = pick(BOOKS);
           addXp(8, "Pinball novel");
@@ -5148,6 +5254,7 @@
   }
 
   function go(view) {
+    if (ui.view !== view) ui.playFs = false;
     ui.view = view;
     document.querySelectorAll(".view").forEach((el) => el.classList.toggle("on", el.dataset.view === view));
     document.querySelectorAll(".nav button").forEach((btn) => btn.classList.toggle("on", btn.dataset.go === view));
@@ -5159,6 +5266,15 @@
     if (view !== "bingo" && view !== "gacha") ui.playFs = false;
     syncPlayChrome();
     window.scrollTo(0, 0);
+  }
+
+  function openCatalogPages(pages) {
+    ui.q = "";
+    ui.pages = pages || "";
+    ui.shown = PAGE;
+    go("beranda");
+    const catalog = $("catalog");
+    if (catalog) catalog.scrollIntoView({ block: "start" });
   }
 
   function claimQuest(id) {
@@ -5173,6 +5289,15 @@
   }
 
   document.addEventListener("click", (e) => {
+    const pageBtn = e.target.closest("[data-footer-pages]");
+    if (pageBtn) {
+      openCatalogPages(pageBtn.dataset.footerPages);
+      return;
+    }
+    if (e.target.closest("#footerTop")) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     const goBtn = e.target.closest("[data-go]");
     if (goBtn) {
       stopVisual();
@@ -5234,6 +5359,55 @@
   });
   $("badgeBtn").onclick = () => go("profil");
   if ($("gameHudBack")) $("gameHudBack").onclick = () => exitPlay();
+  window.addEventListener("three-ready", () => {
+    if (ui.view === "arcade" && ui.arcade) renderArcade();
+    else if (playModeOn()) mountThree();
+  });
+  window.P52 = {
+    snapshot() {
+      return {
+        claw: CLAW,
+        pinata: PINATA,
+        pinball: PINBALL,
+        stack: STACK,
+        cookie: COOKIE,
+        plinko: PLINKO,
+        slot: SLOT,
+        gasha: GASHA,
+        race: RACE,
+        whack: WHACK,
+        safe: SAFE,
+        soup: SOUP,
+        balloon: BALLOON,
+        catch: CATCH,
+      };
+    },
+    pinataHit() {
+      if ($("pinataBtn")) $("pinataBtn").click();
+      else if ($("pinataTap")) $("pinataTap").click();
+    },
+    cookieHit() {
+      if ($("cookieTapBtn")) $("cookieTapBtn").click();
+      else if ($("cookieTap")) $("cookieTap").click();
+    },
+    whackHit(i) {
+      const btn = document.querySelector(`[data-whack="${i}"]`);
+      if (btn) btn.click();
+    },
+    balloonHit(i) {
+      const btn = document.querySelector(`[data-balloon="${i}"]`);
+      if (btn) btn.click();
+    },
+    catchMove(pct) {
+      if (!CATCH) return;
+      CATCH.basket = Math.max(12, Math.min(88, pct));
+    },
+    clawAim(pos) {
+      if (!CLAW || CLAW.busy) return;
+      CLAW.pos = pos;
+      renderArcade();
+    },
+  };
 
   async function boot() {
     paintHud();
